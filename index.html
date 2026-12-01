@@ -1,606 +1,619 @@
 <!DOCTYPE html>
 <html lang="ko">
-<head>
-  <meta charset="UTF-8">
-  <title>나만의 HTML 에디터</title>
-  <style>
-    * { box-sizing: border-box; }
-    body { 
-      margin: 0; display: flex; flex-direction: column; height: 100vh; 
-      font-family: 'Consolas', 'Malgun Gothic', monospace; background: #1e1e1e; color: #d4d4d4;
-    }
-    header { 
-      position: sticky;   /* 스크롤이 생겨도 화면 맨 위에 고정 */
-      top: 0;             /* 최상단 위치 지정 */
-      z-index: 100;       /* 에디터 코드가 헤더 위로 겹치지 않게 우선순위 높임 */
-      flex-shrink: 0;     /* 창 높이가 줄어들어도 헤더 높이가 찌그러지지 않음 */
-      background: #252526; color: #ffffff; padding: 10px 20px; 
-      display: flex; justify-content: flex-start; align-items: center;
-      gap: 30px; flex-wrap: wrap;
-      border-bottom: 1px solid #3c3c3c; font-family: sans-serif;
-    }
-    .btn-group { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
-    button {
-      background: #4caf50; color: white; border: none; padding: 8px 16px;
-      font-weight: bold; border-radius: 4px; cursor: pointer; font-size: 14px;
-      white-space: nowrap;
-    }
-    button:hover { background: #45a049; }
-    button.secondary { background: #007acc; }
-    button.secondary:hover { background: #0062a3; }
-    /* 파일 관리 버튼 및 파일명 표시 스타일 추가 */
-    .file-controls {
-      display: flex; align-items: center; gap: 6px;
-      background: #2d2d30; padding: 4px 8px; border-radius: 4px; border: 1px solid #3e3e42;
-    }
-    .file-name-badge {
-      font-size: 13px; color: #ce9178; font-weight: bold;
-      max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
-      padding: 0 6px;
-    }
-    button.warn { background: #d97706; }
-    button.warn:hover { background: #b45309; }
-    button.danger { background: #c53030; }
-    button.danger:hover { background: #9b2c2c; }
-    /* 레벨 조절 컨트롤 디자인 추가 */
-    .level-control {
-      display: flex; align-items: center; background: #333333;
-      border-radius: 4px; overflow: hidden; border: 1px solid #454545;
-    }
-    .level-control button {
-      background: transparent; padding: 7px 12px; border-radius: 0; font-size: 15px;
-    }
-    .level-control button:hover { background: #4a4a4a; }
-    .level-display {
-      padding: 0 10px; font-size: 13px; color: #4fc1ff; font-weight: bold;
-      min-width: 56px; text-align: center; user-select: none;
-    }
-
-    .editor-container {
-      display: flex; flex: 1; overflow: hidden; position: relative;
-    }
-    .gutter {
-      width: 65px; background: #1e1e1e; border-right: 1px solid #333;
-      padding: 15px 0; text-align: right; user-select: none; overflow: hidden;
-      color: #858585; font-size: 15px; line-height: 24px;
-    }
-    .gutter-row {
-      padding-right: 8px; height: 24px; display: flex; justify-content: flex-end; align-items: center;
-    }
-    .fold-btn {
-      cursor: pointer; color: #c5c5c5; font-size: 11px; margin-left: 6px; width: 14px; text-align: center;
-    }
-    .fold-btn:hover { color: #ffffff; }
-    .fold-btn.folded { color: #4fc1ff; }
-    .code-wrapper {
-      position: relative; flex: 1; overflow: hidden; background: #1e1e1e;
-    }
-    textarea, .backdrop {
-      position: absolute; top: 0; left: 0; width: 100%; height: 100%;
-      padding: 15px; font-size: 15px; line-height: 24px;
-      font-family: 'Consolas', 'Courier New', monospace; tab-size: 2;
-      white-space: pre; margin: 0; border: none; outline: none;
-    }
-    .backdrop {
-      color: transparent; pointer-events: none; overflow: hidden; z-index: 1;
-    }
-    textarea {
-      background: transparent; color: #d4d4d4; resize: none;
-      overflow: auto; z-index: 2; caret-color: #ffffff;
-    }
-    .fold-badge {
-      background-color: #264f78;
-      outline: 1px solid #4fc1ff;
-      color: transparent;
-      border-radius: 3px;
-    }
-  </style>
-</head>
-<body>
-  <header>
-    <div><strong>HTML 에디터</strong> <span style="font-size:12px; color:#aaa;">(▼ 접기 / ▶·사각형 펼치기 / Alt+1~7 레벨접기, Alt+0 전체)</span></div>
-    
-    <div class="btn-group">
-      <!-- 파일 불러오기 / 증분 백업 / 최종 확정 추가 -->
-      <div class="file-controls">
-        <button class="secondary" onclick="openFileFromFolder()" title="작업 폴더를 선택하고 파일 불러오기">📂 열기</button>
-        <span class="file-name-badge" id="currentFileName" title="현재 작업 중인 파일">새 파일</span>
-        <button class="warn" onclick="saveIncrementalBackup()" title="원래이름01.html, 02.html... 형태로 자동 백업 저장">💾 백업저장</button>
-        <button class="danger" onclick="finalizeAndCleanBackups()" title="원래이름.html로 최종 덮어쓰고 01, 02... 백업 파일 모두 삭제">✅ 최종확정</button>
-      </div>
-
-      <button class="secondary" onclick="formatCode()">줄맞춤</button>
-      
-      <!-- 레벨 증가/감소 컨트롤 -->
-      <div class="level-control" title="계층(깊이)별 접기/펼치기 (단축키: Alt+1~7)">
-        <button onclick="changeFoldLevel(-1)" title="한 단계 더 접기">－</button>
-        <span class="level-display" id="levelDisplay">전체</span>
-        <button onclick="changeFoldLevel(1)" title="한 단계 더 펼치기">＋</button>
-      </div>
-
-      <button class="secondary" onclick="resetFold()" title="모두 펼치기 (단축키: Alt+0)">모두 펼치기</button>
-      <button onclick="openPreview()">새 창으로 결과 보기 ▶</button>
-    </div>
-  </header>
-  <div class="editor-container">
-    <div class="gutter" id="gutter"></div>
-    <div class="code-wrapper">
-      <div class="backdrop" id="backdrop"></div>
-      <textarea id="editor" spellcheck="false"><!DOCTYPE html>
-<html>
-<head>
-  <style>
-    body {
-      font-family: sans-serif;
-      padding: 20px;
-    }
-    h1 {
-      color: #0070f3;
-    }
-  </style>
-</head>
-<body>
-  <h1>안녕하세요!</h1>
-  <p>줄 번호 옆의 ▼ 버튼을 누르면 RStudio처럼 사각형으로 접힙니다.</p>
-</body>
-</html></textarea>
-    </div>
-  </div>
-  <script>
-    const editor = document.getElementById('editor');
-    const gutter = document.getElementById('gutter');
-    const backdrop = document.getElementById('backdrop');
-    const foldedBlocks = new Map();
-    let foldCounter = 1;
-    let currentViewLevel = Infinity;
-
-    function updateUI() {
-      const lines = editor.value.split('\n');
-      let gutterHtml = '';
-      let backdropHtml = '';
-      
-      for (let i = 0; i < lines.length; i++) {
-        const rawLine = lines[i];
-        const line = rawLine.trim();
-        
-        const isFolded = rawLine.includes('⟦↕');
-        const isFoldable = !isFolded && (
-          line.endsWith('{') || 
-          (line.startsWith('<') && !line.startsWith('</') && !line.startsWith('<!') && !line.endsWith('/>') && !line.includes('</'))
-        );
-        
-        let icon = '<span class="fold-btn"></span>';
-        if (isFolded) {
-          icon = '<span class="fold-btn folded" onclick="toggleFold(' + i + ')" title="펼치기">▶</span>';
-        } else if (isFoldable) {
-          icon = '<span class="fold-btn" onclick="toggleFold(' + i + ')" title="접기">▼</span>';
-        }
-        gutterHtml += '<div class="gutter-row">' + (i + 1) + icon + '</div>';
-        let escapedLine = rawLine
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;');
-        
-        escapedLine = escapedLine.replace(/(⟦↕.*?⟧)/g, '<span class="fold-badge">$1</span>');
-        backdropHtml += escapedLine + '\n';
+  <head>
+    <meta charset="UTF-8">
+    <title>나만의 HTML 에디터</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0; display: flex; flex-direction: column; height: 100vh;
+        font-family: 'Consolas', 'Malgun Gothic', monospace; background: #1e1e1e; color: #d4d4d4;
       }
-      gutter.innerHTML = gutterHtml;
-      backdrop.innerHTML = backdropHtml;
-      syncScroll();
-    }
-    function toggleFold(lineIndex) {
-      const lines = editor.value.split('\n');
-      const targetLine = lines[lineIndex];
-      if (targetLine.includes('⟦↕')) {
-        const idMatch = targetLine.match(/#(\d+)⟧/);
-        if (idMatch && foldedBlocks.has(idMatch[1])) {
-          const originalLines = foldedBlocks.get(idMatch[1]);
-          lines.splice(lineIndex, 1, ...originalLines);
-          foldedBlocks.delete(idMatch[1]);
+      header {
+        position: sticky;   /* 스크롤이 생겨도 화면 맨 위에 고정 */
+        top: 0;             /* 최상단 위치 지정 */
+        z-index: 100;       /* 에디터 코드가 헤더 위로 겹치지 않게 우선순위 높임 */
+        flex-shrink: 0;     /* 창 높이가 줄어들어도 헤더 높이가 찌그러지지 않음 */
+        background: #252526; color: #ffffff; padding: 10px 20px;
+        display: flex; justify-content: flex-start; align-items: center;
+        gap: 30px; flex-wrap: wrap;
+        border-bottom: 1px solid #3c3c3c; font-family: sans-serif;
+      }
+      .btn-group { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+      button {
+        background: #4caf50; color: white; border: none; padding: 8px 16px;
+        font-weight: bold; border-radius: 4px; cursor: pointer; font-size: 14px;
+        white-space: nowrap;
+      }
+      button:hover { background: #45a049; }
+      button.secondary { background: #007acc; }
+      button.secondary:hover { background: #0062a3; }
+      /* 파일 관리 버튼 및 파일명 표시 스타일 추가 */
+      .file-controls {
+        display: flex; align-items: center; gap: 6px;
+        background: #2d2d30; padding: 4px 8px; border-radius: 4px; border: 1px solid #3e3e42;
+      }
+      .file-name-badge {
+        font-size: 13px; color: #ce9178; font-weight: bold;
+        max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        padding: 0 6px;
+      }
+      button.warn { background: #d97706; }
+      button.warn:hover { background: #b45309; }
+      button.danger { background: #c53030; }
+      button.danger:hover { background: #9b2c2c; }
+      /* 레벨 조절 컨트롤 디자인 추가 */
+      .level-control {
+        display: flex; align-items: center; background: #333333;
+        border-radius: 4px; overflow: hidden; border: 1px solid #454545;
+      }
+      .level-control button {
+        background: transparent; padding: 7px 12px; border-radius: 0; font-size: 15px;
+      }
+      .level-control button:hover { background: #4a4a4a; }
+      .level-display {
+        padding: 0 10px; font-size: 13px; color: #4fc1ff; font-weight: bold;
+        min-width: 56px; text-align: center; user-select: none;
+      }
+
+      .editor-container {
+        display: flex; flex: 1; overflow: hidden; position: relative;
+      }
+      .gutter {
+        width: 65px; background: #1e1e1e; border-right: 1px solid #333;
+        padding: 15px 0; text-align: right; user-select: none; overflow: hidden;
+        color: #858585; font-size: 15px; line-height: 24px;
+      }
+      .gutter-row {
+        padding-right: 8px; height: 24px; display: flex; justify-content: flex-end; align-items: center;
+      }
+      .fold-btn {
+        cursor: pointer; color: #c5c5c5; font-size: 11px; margin-left: 6px; width: 14px; text-align: center;
+      }
+      .fold-btn:hover { color: #ffffff; }
+      .fold-btn.folded { color: #4fc1ff; }
+      .code-wrapper {
+        position: relative; flex: 1; overflow: hidden; background: #1e1e1e;
+      }
+      textarea, .backdrop {
+        position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+        padding: 15px; font-size: 15px; line-height: 24px;
+        font-family: 'Consolas', 'Courier New', monospace; tab-size: 2;
+        white-space: pre; margin: 0; border: none; outline: none;
+      }
+      .backdrop {
+        color: transparent; pointer-events: none; overflow: hidden; z-index: 1;
+      }
+      textarea {
+        background: transparent; color: #d4d4d4; resize: none;
+        overflow: auto; z-index: 2; caret-color: #ffffff;
+      }
+      .fold-badge {
+        background-color: #264f78;
+        outline: 1px solid #4fc1ff;
+        color: transparent;
+        border-radius: 3px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <div><strong>HTML 에디터</strong> <span style="font-size:12px; color:#aaa;">(▼ 접기 / ▶·사각형 펼치기 / Alt+1~7 레벨접기, Alt+0 전체)</span></div>
+
+      <div class="btn-group">
+        <!-- 파일 불러오기 / 증분 백업 / 최종 확정 추가 -->
+        <div class="file-controls">
+          <button class="secondary" onclick="openFileFromFolder()" title="작업 폴더를 선택하고 파일 불러오기">📂 열기</button>
+          <span class="file-name-badge" id="currentFileName" title="현재 작업 중인 파일">새 파일</span>
+          <button class="warn" onclick="saveIncrementalBackup()" title="원래이름01.html, 02.html... 형태로 자동 백업 저장">💾 백업저장</button>
+          <button class="danger" onclick="finalizeAndCleanBackups()" title="원래이름.html로 최종 덮어쓰고 01, 02... 백업 파일 모두 삭제">✅ 최종확정</button>
+        </div>
+
+        <button class="secondary" onclick="formatCode()">줄맞춤</button>
+
+        <!-- 레벨 증가/감소 컨트롤 -->
+        <div class="level-control" title="계층(깊이)별 접기/펼치기 (단축키: Alt+1~7)">
+          <button onclick="changeFoldLevel(-1)" title="한 단계 더 접기">－</button>
+          <span class="level-display" id="levelDisplay">전체</span>
+          <button onclick="changeFoldLevel(1)" title="한 단계 더 펼치기">＋</button>
+        </div>
+
+        <button class="secondary" onclick="resetFold()" title="모두 펼치기 (단축키: Alt+0)">모두 펼치기</button>
+        <button onclick="openPreview()">새 창으로 결과 보기 ▶</button>
+      </div>
+    </header>
+    <div class="editor-container">
+      <div class="gutter" id="gutter"></div>
+      <div class="code-wrapper">
+        <div class="backdrop" id="backdrop"></div>
+        <textarea id="editor" spellcheck="false"><!DOCTYPE html>
+          <html>
+            <head>
+              <style>
+                body {
+                  font-family: sans-serif;
+                  padding: 20px;
+                }
+                h1 {
+                  color: #0070f3;
+                }
+              </style>
+            </head>
+            <body>
+              <h1>안녕하세요!</h1>
+              <p>줄 번호 옆의 ▼ 버튼을 누르면 RStudio처럼 사각형으로 접힙니다.</p>
+            </body>
+          </html></textarea>
+        </div>
+      </div>
+      <script>
+        const editor = document.getElementById('editor');
+        const gutter = document.getElementById('gutter');
+        const backdrop = document.getElementById('backdrop');
+        const foldedBlocks = new Map();
+        let foldCounter = 1;
+        let currentViewLevel = Infinity;
+
+        function updateUI() {
+          const lines = editor.value.split('\n');
+          let gutterHtml = '';
+          let backdropHtml = '';
+
+          for (let i = 0; i < lines.length; i++) {
+            const rawLine = lines[i];
+            const line = rawLine.trim();
+
+            const isFolded = rawLine.includes('⟦↕');
+            const isFoldable = !isFolded && (
+            line.endsWith('{') ||
+            (line.startsWith('<') && !line.startsWith('</') && !line.startsWith('<!') && !line.endsWith('/>') && !line.includes('</'))
+            );
+
+            let icon = '<span class="fold-btn"></span>';
+            if (isFolded) {
+              icon = '<span class="fold-btn folded" onclick="toggleFold(' + i + ')" title="펼치기">▶</span>';
+            } else if (isFoldable) {
+              icon = '<span class="fold-btn" onclick="toggleFold(' + i + ')" title="접기">▼</span>';
+            }
+            gutterHtml += '<div class="gutter-row">' + (i + 1) + icon + '</div>';
+            let escapedLine = rawLine
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;');
+
+            escapedLine = escapedLine.replace(/(⟦↕.*?⟧)/g, '<span class="fold-badge">$1</span>');
+            backdropHtml += escapedLine + '\n';
+          }
+          gutter.innerHTML = gutterHtml;
+          backdrop.innerHTML = backdropHtml;
+          syncScroll();
+        }
+        function toggleFold(lineIndex) {
+          const lines = editor.value.split('\n');
+          const targetLine = lines[lineIndex];
+          if (targetLine.includes('⟦↕')) {
+            const idMatch = targetLine.match(/#(\d+)⟧/);
+            if (idMatch && foldedBlocks.has(idMatch[1])) {
+              const originalLines = foldedBlocks.get(idMatch[1]);
+              lines.splice(lineIndex, 1, ...originalLines);
+              foldedBlocks.delete(idMatch[1]);
+              editor.value = lines.join('\n');
+              updateUI();
+            }
+            return;
+          }
+          const startIndent = targetLine.search(/\S/);
+          let endIndex = -1;
+          for (let i = lineIndex + 1; i < lines.length; i++) {
+            if (lines[i].trim() === '') continue;
+            const currentIndent = lines[i].search(/\S/);
+            if (currentIndent <= startIndent) {
+              endIndex = i;
+              break;
+            }
+          }
+          if (endIndex > lineIndex) {
+            const id = String(foldCounter++);
+            const blockToHide = lines.slice(lineIndex, endIndex + 1);
+            const hiddenCount = blockToHide.length - 1;
+            foldedBlocks.set(id, blockToHide);
+            const summary = targetLine + '  ⟦↕ ' + hiddenCount + '줄 접힘 #' + id + '⟧  ' + lines[endIndex].trim();
+            lines.splice(lineIndex, endIndex - lineIndex + 1, summary);
+            editor.value = lines.join('\n');
+            updateUI();
+          }
+        }
+        editor.addEventListener('click', function() {
+          const cursorPos = this.selectionStart;
+          const textBefore = this.value.substring(0, cursorPos);
+          const currentLineIndex = textBefore.split('\n').length - 1;
+          const lines = this.value.split('\n');
+
+          if (lines[currentLineIndex] && lines[currentLineIndex].includes('⟦↕')) {
+            const badgeStart = lines[currentLineIndex].indexOf('⟦↕');
+            const badgeEnd = lines[currentLineIndex].indexOf('⟧') + 1;
+            const lineStartPos = textBefore.lastIndexOf('\n') + 1;
+            const clickOffsetInLine = cursorPos - lineStartPos;
+            if (clickOffsetInLine >= badgeStart && clickOffsetInLine <= badgeEnd) {
+              toggleFold(currentLineIndex);
+            }
+          }
+        });
+        function unfoldAll() {
+          let hasFolded = true;
+          let lines = editor.value.split('\n');
+          while (hasFolded) {
+            hasFolded = false;
+            for (let i = lines.length - 1; i >= 0; i--) {
+              if (lines[i].includes('⟦↕')) {
+                const idMatch = lines[i].match(/#(\d+)⟧/);
+                if (idMatch && foldedBlocks.has(idMatch[1])) {
+                  lines.splice(i, 1, ...foldedBlocks.get(idMatch[1]));
+                  foldedBlocks.delete(idMatch[1]);
+                  hasFolded = true;
+                }
+              }
+            }
+          }
           editor.value = lines.join('\n');
           updateUI();
         }
-        return;
-      }
-      const startIndent = targetLine.search(/\S/);
-      let endIndex = -1;
-      for (let i = lineIndex + 1; i < lines.length; i++) {
-        if (lines[i].trim() === '') continue;
-        const currentIndent = lines[i].search(/\S/);
-        if (currentIndent <= startIndent) {
-          endIndex = i;
-          break;
-        }
-      }
-      if (endIndex > lineIndex) {
-        const id = String(foldCounter++);
-        const blockToHide = lines.slice(lineIndex, endIndex + 1);
-        const hiddenCount = blockToHide.length - 1;
-        foldedBlocks.set(id, blockToHide);
-        const summary = targetLine + '  ⟦↕ ' + hiddenCount + '줄 접힘 #' + id + '⟧  ' + lines[endIndex].trim();
-        lines.splice(lineIndex, endIndex - lineIndex + 1, summary);
-        editor.value = lines.join('\n');
-        updateUI();
-      }
-    }
-    editor.addEventListener('click', function() {
-      const cursorPos = this.selectionStart;
-      const textBefore = this.value.substring(0, cursorPos);
-      const currentLineIndex = textBefore.split('\n').length - 1;
-      const lines = this.value.split('\n');
-      
-      if (lines[currentLineIndex] && lines[currentLineIndex].includes('⟦↕')) {
-        const badgeStart = lines[currentLineIndex].indexOf('⟦↕');
-        const badgeEnd = lines[currentLineIndex].indexOf('⟧') + 1;
-        const lineStartPos = textBefore.lastIndexOf('\n') + 1;
-        const clickOffsetInLine = cursorPos - lineStartPos;
-        if (clickOffsetInLine >= badgeStart && clickOffsetInLine <= badgeEnd) {
-          toggleFold(currentLineIndex);
-        }
-      }
-    });
-    function unfoldAll() {
-      let hasFolded = true;
-      let lines = editor.value.split('\n');
-      while (hasFolded) {
-        hasFolded = false;
-        for (let i = lines.length - 1; i >= 0; i--) {
-          if (lines[i].includes('⟦↕')) {
-            const idMatch = lines[i].match(/#(\d+)⟧/);
-            if (idMatch && foldedBlocks.has(idMatch[1])) {
-              lines.splice(i, 1, ...foldedBlocks.get(idMatch[1]));
-              foldedBlocks.delete(idMatch[1]);
-              hasFolded = true;
-            }
-          }
-        }
-      }
-      editor.value = lines.join('\n');
-      updateUI();
-    }
         editor.addEventListener('keydown', function(e) {
-      if (e.key === 'Tab') {
-        e.preventDefault();
-        const start = this.selectionStart;
-        const end = this.selectionEnd;
-        this.value = this.value.substring(0, start) + '  ' + this.value.substring(end);
-        this.selectionStart = this.selectionEnd = start + 2;
-        updateUI();
-      } else if (e.key === 'Enter') {
-        e.preventDefault();
-        const start = this.selectionStart;
-        const textBefore = this.value.substring(0, start);
-        const lines = textBefore.split('\n');
-        const currentLine = lines[lines.length - 1];
-        
-        const indentMatch = currentLine.match(/^\s*/);
-        let indent = indentMatch ? indentMatch[0] : '';
-        const trimmed = currentLine.trim();
-        if (!trimmed.includes('⟦↕') && (trimmed.endsWith('{') || (trimmed.startsWith('<') && !trimmed.startsWith('</') && !trimmed.endsWith('/>') && !trimmed.includes('</')))) {
-          indent += '  ';
+          if (e.key === 'Tab') {
+            e.preventDefault();
+            const start = this.selectionStart;
+            const end = this.selectionEnd;
+            this.value = this.value.substring(0, start) + '  ' + this.value.substring(end);
+            this.selectionStart = this.selectionEnd = start + 2;
+            updateUI();
+          } else if (e.key === 'Enter') {
+            e.preventDefault();
+            const start = this.selectionStart;
+            const textBefore = this.value.substring(0, start);
+            const lines = textBefore.split('\n');
+            const currentLine = lines[lines.length - 1];
+
+            const indentMatch = currentLine.match(/^\s*/);
+            let indent = indentMatch ? indentMatch[0] : '';
+            const trimmed = currentLine.trim();
+            if (!trimmed.includes('⟦↕') && (trimmed.endsWith('{') || (trimmed.startsWith('<') && !trimmed.startsWith('</') && !trimmed.endsWith('/>') && !trimmed.includes('</')))) {
+              indent += '  ';
+            }
+            const insert = '\n' + indent;
+            this.value = textBefore + insert + this.value.substring(this.selectionEnd);
+            this.selectionStart = this.selectionEnd = start + insert.length;
+            updateUI();
+          }
+        });
+        function syncScroll() {
+          gutter.scrollTop = editor.scrollTop;
+          backdrop.scrollTop = editor.scrollTop;
+          backdrop.scrollLeft = editor.scrollLeft;
         }
-        const insert = '\n' + indent;
-        this.value = textBefore + insert + this.value.substring(this.selectionEnd);
-        this.selectionStart = this.selectionEnd = start + insert.length;
-        updateUI();
-      }
-    });
-    function syncScroll() {
-      gutter.scrollTop = editor.scrollTop;
-      backdrop.scrollTop = editor.scrollTop;
-      backdrop.scrollLeft = editor.scrollLeft;
-    }
-    editor.addEventListener('input', updateUI);
-    editor.addEventListener('scroll', syncScroll);
-    function openPreview() {
-      let codeToRun = editor.value;
-      let restored = true;
-      while (restored) {
-        restored = false;
-        foldedBlocks.forEach(function(originalLines, id) {
-          const lines = codeToRun.split('\n');
+        editor.addEventListener('input', updateUI);
+        editor.addEventListener('scroll', syncScroll);
+        function openPreview() {
+          let codeToRun = editor.value;
+          let restored = true;
+          while (restored) {
+            restored = false;
+            foldedBlocks.forEach(function(originalLines, id) {
+              const lines = codeToRun.split('\n');
+              for (let i = 0; i < lines.length; i++) {
+                if (lines[i].includes('#' + id + '⟧')) {
+                  lines.splice(i, 1, ...originalLines);
+                  codeToRun = lines.join('\n');
+                  restored = true;
+                  break;
+                }
+              }
+            });
+          }
+          const newWindow = window.open('', '_blank');
+          if (newWindow) {
+            newWindow.document.open();
+            newWindow.document.write(codeToRun);
+            newWindow.document.close();
+          } else {
+            alert('주소창 오른쪽의 [팝업 차단] 아이콘을 눌러 허용해주세요!');
+          }
+        }
+        function formatCode() {
+          unfoldAll();
+          const rawLines = editor.value.split('\n');
+          let indentLevel = 0;
+          const formattedLines = [];
+          for (let i = 0; i < rawLines.length; i++) {
+            const line = rawLines[i].trim();
+            if (!line) {
+              formattedLines.push('');
+              continue;
+            }
+            if (line.startsWith('</') || line.startsWith('}')) {
+              indentLevel = Math.max(0, indentLevel - 1);
+            }
+            formattedLines.push('  '.repeat(indentLevel) + line);
+            const isOpeningTag = line.startsWith('<') && !line.startsWith('</') && !line.startsWith('<!') && !line.endsWith('/>') && !line.includes('</');
+            const isSelfClosing = /^<(br|hr|img|input|meta|link)\b/i.test(line);
+
+            if ((isOpeningTag && !isSelfClosing) || line.endsWith('{')) {
+              indentLevel++;
+            }
+          }
+          editor.value = formattedLines.join('\n');
+          updateUI();
+        }
+
+        // --- 레벨별 접기/펼치기 및 Alt+1~7 단축키 로직 ---
+        function resetFold() {
+          unfoldAll();
+          currentViewLevel = Infinity;
+          document.getElementById('levelDisplay').textContent = '전체';
+        }
+
+        function getMaxFoldLevel() {
+          const lines = editor.value.split('\n');
+          let maxLvl = 1;
           for (let i = 0; i < lines.length; i++) {
-            if (lines[i].includes('#' + id + '⟧')) {
-              lines.splice(i, 1, ...originalLines);
-              codeToRun = lines.join('\n');
-              restored = true;
-              break;
+            const line = lines[i].trim();
+            const isFoldable = (
+            line.endsWith('{') ||
+            (line.startsWith('<') && !line.startsWith('</') && !line.startsWith('<!') && !line.endsWith('/>') && !line.includes('</'))
+            );
+            if (isFoldable) {
+              const indentSpaces = lines[i].search(/\S/);
+              const lvl = Math.floor(indentSpaces / 2) + 1;
+              if (lvl > maxLvl) maxLvl = lvl;
+            }
+          }
+          return maxLvl;
+        }
+
+        function applyFoldByLevel(targetLevel) {
+          const display = document.getElementById('levelDisplay');
+          if (targetLevel === Infinity) {
+            currentViewLevel = Infinity;
+            display.textContent = '전체';
+            return;
+          }
+
+          currentViewLevel = targetLevel;
+          display.textContent = 'Lv.' + currentViewLevel;
+
+          const lines = editor.value.split('\n');
+          for (let i = lines.length - 1; i >= 0; i--) {
+            const rawLine = lines[i];
+            const line = rawLine.trim();
+            const isFoldable = (
+            line.endsWith('{') ||
+            (line.startsWith('<') && !line.startsWith('</') && !line.startsWith('<!') && !line.endsWith('/>') && !line.includes('</'))
+            );
+            if (isFoldable) {
+              const indentSpaces = rawLine.search(/\S/);
+              const lvl = Math.floor(indentSpaces / 2) + 1;
+              if (lvl >= currentViewLevel) {
+                toggleFold(i);
+              }
+            }
+          }
+        }
+
+        function setFoldLevel(targetLevel) {
+          unfoldAll();
+          formatCode();
+          applyFoldByLevel(targetLevel === 0 ? Infinity : targetLevel);
+        }
+
+        function changeFoldLevel(delta) {
+          unfoldAll();
+          formatCode();
+          const maxLevel = getMaxFoldLevel();
+
+          let nextLevel;
+          if (currentViewLevel === Infinity) {
+            nextLevel = delta < 0 ? maxLevel : Infinity;
+          } else {
+            nextLevel = currentViewLevel + delta;
+          }
+
+          if (nextLevel < 1) nextLevel = 1;
+          if (nextLevel > maxLevel) nextLevel = Infinity;
+
+
+          applyFoldByLevel(nextLevel);
+        }
+
+        window.addEventListener('keydown', function(e) {
+          if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
+            // 1. 레벨 접기/펼치기 (Alt + 1~7, Alt + 0)
+            if (e.key >= '1' && e.key <= '7') {
+              e.preventDefault();
+              setFoldLevel(parseInt(e.key, 10));
+            } else if (e.key === '0') {
+              e.preventDefault();
+              setFoldLevel(0);
+            }
+            // 2. 파일 관리 (Alt + O: 열기, Alt + S: 백업저장, Alt + W: 최종확정)
+            // e.code를 사용하면 한글 입력 모드에서도 정확히 작동합니다!
+            else if (e.code === 'KeyO') {
+              e.preventDefault();
+              openFileFromFolder();
+            } else if (e.code === 'KeyS') {
+              e.preventDefault();
+              saveIncrementalBackup();
+            } else if (e.code === 'KeyW') {
+              e.preventDefault();
+              finalizeAndCleanBackups();
             }
           }
         });
-      }
-      const newWindow = window.open('', '_blank');
-      if (newWindow) {
-        newWindow.document.open();
-        newWindow.document.write(codeToRun);
-        newWindow.document.close();
-      } else {
-        alert('주소창 오른쪽의 [팝업 차단] 아이콘을 눌러 허용해주세요!');
-      }
-    }
-    function formatCode() {
-      unfoldAll();
-      const rawLines = editor.value.split('\n');
-      let indentLevel = 0;
-      const formattedLines = [];
-      for (let i = 0; i < rawLines.length; i++) {
-        const line = rawLines[i].trim();
-        if (!line) {
-          formattedLines.push('');
-          continue;
-        }
-        if (line.startsWith('</') || line.startsWith('}')) {
-          indentLevel = Math.max(0, indentLevel - 1);
-        }
-        formattedLines.push('  '.repeat(indentLevel) + line);
-        const isOpeningTag = line.startsWith('<') && !line.startsWith('</') && !line.startsWith('<!') && !line.endsWith('/>') && !line.includes('</');
-        const isSelfClosing = /^<(br|hr|img|input|meta|link)\b/i.test(line);
-        
-        if ((isOpeningTag && !isSelfClosing) || line.endsWith('{')) {
-          indentLevel++;
-        }
-      }
-      editor.value = formattedLines.join('\n');
-      updateUI();
-    }
 
-    // --- 레벨별 접기/펼치기 및 Alt+1~7 단축키 로직 ---
-    function resetFold() {
-      unfoldAll();
-      currentViewLevel = Infinity;
-      document.getElementById('levelDisplay').textContent = '전체';
-    }
+        // --- 증분 백업 저장(01, 02...) 및 최종 확정(백업 일괄 삭제) 로직 추가 ---
+        let dirHandle = null;
+        let baseFileName = '';
+        let fileExt = '.html';
 
-    function getMaxFoldLevel() {
-      const lines = editor.value.split('\n');
-      let maxLvl = 1;
-      for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim();
-        const isFoldable = (
-          line.endsWith('{') || 
-          (line.startsWith('<') && !line.startsWith('</') && !line.startsWith('<!') && !line.endsWith('/>') && !line.includes('</'))
-        );
-        if (isFoldable) {
-          const indentSpaces = lines[i].search(/\S/);
-          const lvl = Math.floor(indentSpaces / 2) + 1;
-          if (lvl > maxLvl) maxLvl = lvl;
-        }
-      }
-      return maxLvl;
-    }
-
-    function applyFoldByLevel(targetLevel) {
-      const display = document.getElementById('levelDisplay');
-      if (targetLevel === Infinity) {
-        currentViewLevel = Infinity;
-        display.textContent = '전체';
-        return;
-      }
-
-      currentViewLevel = targetLevel;
-      display.textContent = 'Lv.' + currentViewLevel;
-
-      const lines = editor.value.split('\n');
-      for (let i = lines.length - 1; i >= 0; i--) {
-        const rawLine = lines[i];
-        const line = rawLine.trim();
-        const isFoldable = (
-          line.endsWith('{') || 
-          (line.startsWith('<') && !line.startsWith('</') && !line.startsWith('<!') && !line.endsWith('/>') && !line.includes('</'))
-        );
-        if (isFoldable) {
-          const indentSpaces = rawLine.search(/\S/);
-          const lvl = Math.floor(indentSpaces / 2) + 1;
-          if (lvl >= currentViewLevel) {
-            toggleFold(i);
+        function getCleanCode() {
+          let code = editor.value;
+          let restored = true;
+          while (restored) {
+            restored = false;
+            foldedBlocks.forEach(function(originalLines, id) {
+              const lines = code.split('\n');
+              for (let i = 0; i < lines.length; i++) {
+                if (lines[i].includes('#' + id + '⟧')) {
+                  lines.splice(i, 1, ...originalLines);
+                  code = lines.join('\n');
+                  restored = true;
+                  break;
+                }
+              }
+            });
           }
+          return code;
         }
-      }
-    }
 
-    function setFoldLevel(targetLevel) {
-      unfoldAll();
-      formatCode();
-      applyFoldByLevel(targetLevel === 0 ? Infinity : targetLevel);
-    }
-
-    function changeFoldLevel(delta) {
-      unfoldAll();
-      formatCode();
-      const maxLevel = getMaxFoldLevel();
-
-      let nextLevel;
-      if (currentViewLevel === Infinity) {
-        nextLevel = delta < 0 ? maxLevel : Infinity;
-      } else {
-        nextLevel = currentViewLevel + delta;
-      }
-
-      if (nextLevel < 1) nextLevel = 1;
-      if (nextLevel > maxLevel) nextLevel = Infinity;
-
-
-      applyFoldByLevel(nextLevel);
-    }
-
-    window.addEventListener('keydown', function(e) {
-      if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-        if (e.key >= '1' && e.key <= '7') {
-          e.preventDefault();
-          setFoldLevel(parseInt(e.key, 10));
-        } else if (e.key === '0') {
-          e.preventDefault();
-          setFoldLevel(0);
-        }
-      }
-    });
-
-    // --- 증분 백업 저장(01, 02...) 및 최종 확정(백업 일괄 삭제) 로직 추가 ---
-    let dirHandle = null;
-    let baseFileName = '';
-    let fileExt = '.html';
-
-    function getCleanCode() {
-      let code = editor.value;
-      let restored = true;
-      while (restored) {
-        restored = false;
-        foldedBlocks.forEach(function(originalLines, id) {
-          const lines = code.split('\n');
-          for (let i = 0; i < lines.length; i++) {
-            if (lines[i].includes('#' + id + '⟧')) {
-              lines.splice(i, 1, ...originalLines);
-              code = lines.join('\n');
-              restored = true;
-              break;
+        async function openFileFromFolder() {
+          try {
+            if (!window.showDirectoryPicker) {
+              alert('이 기능은 최신 Chrome, Edge, Whale 브라우저에서만 지원됩니다.');
+              return;
             }
-          }
-        });
-      }
-      return code;
-    }
+            dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
 
-    async function openFileFromFolder() {
-      try {
-        if (!window.showDirectoryPicker) {
-          alert('이 기능은 최신 Chrome, Edge, Whale 브라우저에서만 지원됩니다.');
-          return;
-        }
-        dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
-        
-        const htmlFiles = [];
-        for await (const entry of dirHandle.values()) {
-          if (entry.kind === 'file' && entry.name.toLowerCase().endsWith('.html')) {
-            htmlFiles.push(entry.name);
-          }
-        }
+            const htmlFiles = [];
+            for await (const entry of dirHandle.values()) {
+              if (entry.kind === 'file' && entry.name.toLowerCase().endsWith('.html')) {
+                htmlFiles.push(entry.name);
+              }
+            }
 
-        if (htmlFiles.length === 0) {
-          const newName = prompt('폴더에 HTML 파일이 없습니다. 새로 만들 파일 이름을 입력하세요 (예: index.html):', 'index.html');
-          if (!newName) return;
-          setTargetFileName(newName.endsWith('.html') ? newName : newName + '.html');
-          return;
-        }
+            if (htmlFiles.length === 0) {
+              const newName = prompt('폴더에 HTML 파일이 없습니다. 새로 만들 파일 이름을 입력하세요 (예: index.html):', 'index.html');
+              if (!newName) return;
+              setTargetFileName(newName.endsWith('.html') ? newName : newName + '.html');
+              return;
+            }
 
-        htmlFiles.sort();
-        const fileListText = htmlFiles.map((name, idx) => `${idx + 1}. ${name}`).join('\n');
-        const choice = prompt(`불러올 파일 번호 또는 파일명을 입력하세요:\n\n${fileListText}`, '1');
-        if (!choice) return;
+            htmlFiles.sort();
+            const fileListText = htmlFiles.map((name, idx) => `${idx + 1}. ${name}`).join('\n');
+            const choice = prompt(`불러올 파일 번호 또는 파일명을 입력하세요:\n\n${fileListText}`, '1');
+            if (!choice) return;
 
-        let selectedName = choice.trim();
-        const num = parseInt(selectedName, 10);
-        if (!isNaN(num) && num >= 1 && num <= htmlFiles.length) {
-          selectedName = htmlFiles[num - 1];
-        }
+            let selectedName = choice.trim();
+            const num = parseInt(selectedName, 10);
+            if (!isNaN(num) && num >= 1 && num <= htmlFiles.length) {
+              selectedName = htmlFiles[num - 1];
+            }
 
-        const fileHandle = await dirHandle.getFileHandle(selectedName);
-        const file = await fileHandle.getFile();
-        const content = await file.text();
+            const fileHandle = await dirHandle.getFileHandle(selectedName);
+            const file = await fileHandle.getFile();
+            const content = await file.text();
 
-        foldedBlocks.clear();
-        foldCounter = 1;
-        editor.value = content;
-        updateUI();
+            foldedBlocks.clear();
+            foldCounter = 1;
+            editor.value = content;
+            updateUI();
 
-        setTargetFileName(selectedName);
-      } catch (err) {
-        if (err.name !== 'AbortError') {
-          alert('파일을 여는 중 오류가 발생했습니다: ' + err.message);
-        }
-      }
-    }
-
-    function setTargetFileName(fullName) {
-      const dotIdx = fullName.lastIndexOf('.');
-      const nameWithoutExt = dotIdx !== -1 ? fullName.substring(0, dotIdx) : fullName;
-      fileExt = dotIdx !== -1 ? fullName.substring(dotIdx) : '.html';
-      baseFileName = nameWithoutExt.replace(/\d+$/, '') || nameWithoutExt;
-      document.getElementById('currentFileName').textContent = baseFileName + fileExt;
-    }
-
-    async function saveIncrementalBackup() {
-      try {
-        if (!dirHandle) {
-          dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
-        }
-        if (!baseFileName) {
-          const inputName = prompt('기준이 될 원래 파일 이름을 입력하세요 (예: index):', 'index');
-          if (!inputName) return;
-          setTargetFileName(inputName);
-        }
-
-        let maxNum = 0;
-        const regex = new RegExp('^' + baseFileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(\\d+)' + fileExt + '$', 'i');
-        
-        for await (const entry of dirHandle.values()) {
-          if (entry.kind === 'file') {
-            const match = entry.name.match(regex);
-            if (match) {
-              const n = parseInt(match[1], 10);
-              if (n > maxNum) maxNum = n;
+            setTargetFileName(selectedName);
+          } catch (err) {
+            if (err.name !== 'AbortError') {
+              alert('파일을 여는 중 오류가 발생했습니다: ' + err.message);
             }
           }
         }
 
-        const nextNumStr = String(maxNum + 1).padStart(2, '0');
-        const backupFileName = `${baseFileName}${nextNumStr}${fileExt}`;
-
-        const fileHandle = await dirHandle.getFileHandle(backupFileName, { create: true });
-        const writable = await fileHandle.createWritable();
-        await writable.write(getCleanCode());
-        await writable.close();
-
-        document.getElementById('currentFileName').textContent = `${baseFileName}${fileExt} (백업: ${nextNumStr})`;
-        alert(`백업 저장 완료: ${backupFileName}`);
-      } catch (err) {
-        if (err.name !== 'AbortError') {
-          alert('백업 저장 실패: ' + err.message);
+        function setTargetFileName(fullName) {
+          const dotIdx = fullName.lastIndexOf('.');
+          const nameWithoutExt = dotIdx !== -1 ? fullName.substring(0, dotIdx) : fullName;
+          fileExt = dotIdx !== -1 ? fullName.substring(dotIdx) : '.html';
+          baseFileName = nameWithoutExt.replace(/\d+$/, '') || nameWithoutExt;
+          document.getElementById('currentFileName').textContent = baseFileName + fileExt;
         }
-      }
-    }
 
-    async function finalizeAndCleanBackups() {
-      if (!dirHandle || !baseFileName) {
-        alert('먼저 [📂 열기] 또는 [💾 백업저장]으로 작업 폴더와 파일 이름을 지정해주세요.');
-        return;
-      }
+        async function saveIncrementalBackup() {
+          try {
+            if (!dirHandle) {
+              dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+            }
+            if (!baseFileName) {
+              const inputName = prompt('기준이 될 원래 파일 이름을 입력하세요 (예: index):', 'index');
+              if (!inputName) return;
+              setTargetFileName(inputName);
+            }
 
-      const originalFullName = `${baseFileName}${fileExt}`;
-      const ok = confirm(
-        `현재 코드를 [${originalFullName}]에 최종 저장하고,\n` +
-        `폴더 내의 모든 백업 파일(${baseFileName}01${fileExt}, 02...)을 삭제할까요?`
-      );
-      if (!ok) return;
+            let maxNum = 0;
+            const regex = new RegExp('^' + baseFileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(\\d+)' + fileExt + '$', 'i');
 
-      try {
-        const origHandle = await dirHandle.getFileHandle(originalFullName, { create: true });
-        const writable = await origHandle.createWritable();
-        await writable.write(getCleanCode());
-        await writable.close();
+            for await (const entry of dirHandle.values()) {
+              if (entry.kind === 'file') {
+                const match = entry.name.match(regex);
+                if (match) {
+                  const n = parseInt(match[1], 10);
+                  if (n > maxNum) maxNum = n;
+                }
+              }
+            }
 
-        const regex = new RegExp('^' + baseFileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\d+' + fileExt + '$', 'i');
-        const deletedFiles = [];
+            const nextNumStr = String(maxNum + 1).padStart(2, '0');
+            const backupFileName = `${baseFileName}${nextNumStr}${fileExt}`;
 
-        for await (const entry of dirHandle.values()) {
-          if (entry.kind === 'file' && regex.test(entry.name)) {
-            await dirHandle.removeEntry(entry.name);
-            deletedFiles.push(entry.name);
+            const fileHandle = await dirHandle.getFileHandle(backupFileName, { create: true });
+            const writable = await fileHandle.createWritable();
+            await writable.write(getCleanCode());
+            await writable.close();
+
+            document.getElementById('currentFileName').textContent = `${baseFileName}${fileExt} (백업: ${nextNumStr})`;
+            alert(`백업 저장 완료: ${backupFileName}`);
+          } catch (err) {
+            if (err.name !== 'AbortError') {
+              alert('백업 저장 실패: ' + err.message);
+            }
           }
         }
 
-        document.getElementById('currentFileName').textContent = originalFullName;
-        alert(
-          `✅ [${originalFullName}] 최종 저장 완료!\n` +
-          (deletedFiles.length > 0 
-            ? `🗑️ 삭제된 백업 파일 (${deletedFiles.length}개): ${deletedFiles.join(', ')}` 
+        async function finalizeAndCleanBackups() {
+          if (!dirHandle || !baseFileName) {
+            alert('먼저 [📂 열기] 또는 [💾 백업저장]으로 작업 폴더와 파일 이름을 지정해주세요.');
+            return;
+          }
+
+          const originalFullName = `${baseFileName}${fileExt}`;
+          const ok = confirm(
+          `현재 코드를 [${originalFullName}]에 최종 저장하고,\n` +
+          `폴더 내의 모든 백업 파일(${baseFileName}01${fileExt}, 02...)을 삭제할까요?`
+          );
+          if (!ok) return;
+
+          try {
+            const origHandle = await dirHandle.getFileHandle(originalFullName, { create: true });
+            const writable = await origHandle.createWritable();
+            await writable.write(getCleanCode());
+            await writable.close();
+
+            const regex = new RegExp('^' + baseFileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\d+' + fileExt + '$', 'i');
+            const deletedFiles = [];
+
+            for await (const entry of dirHandle.values()) {
+              if (entry.kind === 'file' && regex.test(entry.name)) {
+                await dirHandle.removeEntry(entry.name);
+                deletedFiles.push(entry.name);
+              }
+            }
+
+            document.getElementById('currentFileName').textContent = originalFullName;
+            alert(
+            `✅ [${originalFullName}] 최종 저장 완료!\n` +
+            (deletedFiles.length > 0
+            ? `🗑️ 삭제된 백업 파일 (${deletedFiles.length}개): ${deletedFiles.join(', ')}`
             : '삭제할 백업 파일이 없었습니다.')
-        );
-      } catch (err) {
-        alert('최종 확정 중 오류 발생: ' + err.message);
-      }
-    }
+            );
+          } catch (err) {
+            alert('최종 확정 중 오류 발생: ' + err.message);
+          }
+        }
 
-    updateUI();
-  </script>
-</body>
-</html>
+        updateUI();
+      </script>
+    </body>
+  </html>
