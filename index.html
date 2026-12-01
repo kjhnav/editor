@@ -98,28 +98,27 @@
   </head>
   <body>
     <header>
-      <div><strong>HTML 에디터</strong> <span style="font-size:12px; color:#aaa;">(▼ 접기 / ▶·사각형 펼치기 / Alt+1~7 레벨접기, Alt+0 전체)</span></div>
-
+      <div>
+        <strong>코드 에디터</strong> 
+        <span style="font-size:12px; color:#aaa;">(Alt+O 열기 / Alt+S 백업 / Alt+W 최종확정 | Alt+1~7 레벨접기, Alt+0 전체)</span>
+      </div>
       <div class="btn-group">
         <!-- 파일 불러오기 / 증분 백업 / 최종 확정 추가 -->
         <div class="file-controls">
-          <button class="secondary" onclick="openFileFromFolder()" title="작업 폴더를 선택하고 파일 불러오기">📂 열기</button>
+          <button class="secondary" onclick="openFileFromFolder()" title="작업 폴더를 선택하고 파일 불러오기 (단축키: Alt+O)">📂 열기</button>
           <span class="file-name-badge" id="currentFileName" title="현재 작업 중인 파일">새 파일</span>
-          <button class="warn" onclick="saveIncrementalBackup()" title="원래이름01.html, 02.html... 형태로 자동 백업 저장">💾 백업저장</button>
-          <button class="danger" onclick="finalizeAndCleanBackups()" title="원래이름.html로 최종 덮어쓰고 01, 02... 백업 파일 모두 삭제">✅ 최종확정</button>
+          <button class="warn" onclick="saveIncrementalBackup()" title="원래이름01, 02... 형태로 자동 백업 저장 (단축키: Alt+S)">💾 백업저장</button>
+          <button class="danger" onclick="finalizeAndCleanBackups()" title="원래 파일로 최종 덮어쓰고 백업 파일 모두 삭제 (단축키: Alt+W)">✅ 최종확정</button>
         </div>
-
-        <button class="secondary" onclick="formatCode()">줄맞춤</button>
-
+        <button class="secondary" onclick="formatCode()" title="HTML/CSS/JS 코드 자동 들여쓰기">줄맞춤</button>
         <!-- 레벨 증가/감소 컨트롤 -->
         <div class="level-control" title="계층(깊이)별 접기/펼치기 (단축키: Alt+1~7)">
           <button onclick="changeFoldLevel(-1)" title="한 단계 더 접기">－</button>
           <span class="level-display" id="levelDisplay">전체</span>
           <button onclick="changeFoldLevel(1)" title="한 단계 더 펼치기">＋</button>
         </div>
-
-        <button class="secondary" onclick="resetFold()" title="모두 펼치기 (단축키: Alt+0)">모두 펼치기</button>
-        <button onclick="openPreview()">새 창으로 결과 보기 ▶</button>
+        <button class="secondary" onclick="resetFold()" title="접힌 코드 모두 펼치기 (단축키: Alt+0)">모두 펼치기</button>
+        <button onclick="openPreview()" title="HTML 코드를 새 브라우저 탭에서 실행하여 확인">새 창으로 결과 보기 ▶</button>
       </div>
     </header>
     <div class="editor-container">
@@ -165,7 +164,7 @@
 
             const isFolded = rawLine.includes('⟦↕');
             const isFoldable = !isFolded && (
-            line.endsWith('{') ||
+            line.endsWith('{') || line.endsWith(':') ||
             (line.startsWith('<') && !line.startsWith('</') && !line.startsWith('<!') && !line.endsWith('/>') && !line.includes('</'))
             );
 
@@ -276,7 +275,7 @@
             const indentMatch = currentLine.match(/^\s*/);
             let indent = indentMatch ? indentMatch[0] : '';
             const trimmed = currentLine.trim();
-            if (!trimmed.includes('⟦↕') && (trimmed.endsWith('{') || (trimmed.startsWith('<') && !trimmed.startsWith('</') && !trimmed.endsWith('/>') && !trimmed.includes('</')))) {
+            if (!trimmed.includes('⟦↕') && (trimmed.endsWith('{') || trimmed.endsWith(':') || (trimmed.startsWith('<') && !trimmed.startsWith('</') && !trimmed.endsWith('/>') && !trimmed.includes('</')))) {
               indent += '  ';
             }
             const insert = '\n' + indent;
@@ -357,7 +356,7 @@
           for (let i = 0; i < lines.length; i++) {
             const line = lines[i].trim();
             const isFoldable = (
-            line.endsWith('{') ||
+            line.endsWith('{') || line.endsWith(':') ||
             (line.startsWith('<') && !line.startsWith('</') && !line.startsWith('<!') && !line.endsWith('/>') && !line.includes('</'))
             );
             if (isFoldable) {
@@ -385,7 +384,7 @@
             const rawLine = lines[i];
             const line = rawLine.trim();
             const isFoldable = (
-            line.endsWith('{') ||
+            line.endsWith('{') || line.endsWith(':') ||
             (line.startsWith('<') && !line.startsWith('</') && !line.startsWith('<!') && !line.endsWith('/>') && !line.includes('</'))
             );
             if (isFoldable) {
@@ -483,7 +482,8 @@
 
             const htmlFiles = [];
             for await (const entry of dirHandle.values()) {
-              if (entry.kind === 'file' && entry.name.toLowerCase().endsWith('.html')) {
+              const allowedExts = ['.html', '.htm', '.css', '.js', '.py', '.r', '.json', '.xml', '.md', '.txt', '.sql', '.java', '.c', '.cpp'];
+              if (entry.kind === 'file' && allowedExts.some(ext => entry.name.toLowerCase().endsWith(ext))) {
                 htmlFiles.push(entry.name);
               }
             }
