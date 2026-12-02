@@ -82,18 +82,20 @@
         white-space: pre; margin: 0; border: none; outline: none;
       }
       .backdrop {
+        background-color: #1e1e1e; /* 어두운 배경색 명시 */
         color: #d4d4d4; pointer-events: none; overflow: hidden; z-index: 1;
-        /* JS 연산 없이 CSS만으로 2칸(2ch)마다 세로선 초고속 렌더링 */
-        background-image: repeating-linear-gradient(
-        to right,
-        #383838 0px,
-        #383838 1px,
-        transparent 1px,
-        transparent 2ch
-        );
-        background-position: 15px 0;
-        background-attachment: local;
       }
+      .indent-guide {
+        display: inline-block;
+        background-image: repeating-linear-gradient(
+          to right,
+          #383838 0px,
+          #383838 1px,
+          transparent 1px,
+          transparent 2ch
+        );
+      }
+
 
     </style>
   </head>
@@ -156,53 +158,63 @@
 
         // 문법 색상 강조 처리 함수 (글자 너비와 줄바꿈 위치를 100% 원본과 동일하게 유지)
         // 1. 정규표현식을 함수 밖(전역)에 한 번만 선언하여 재사용
-        const RE_BADGE = /(⟦↕.*?⟧)/g;
-        const RE_HTML_COM = /^\s*&lt;!--.*--&gt;\s*$/;
-        const RE_LINE_COM = /^\s*(\/\/|#)/;
-        const RE_STR = /(".*?"|'.*?')/g;
-        const RE_ATTR = /\s([a-zA-Z0-9\-:]+)=/g;
-        const RE_TAG = /(&lt;\/?)([a-zA-Z0-9\-]+)/g;
+        const RE_LEADING = /^(\s*)(.*)$/;
+const RE_BADGE = /(⟦↕.*?⟧)/g;
+const RE_HTML_COM = /^\s*&lt;!--.*--&gt;\s*$/;
+const RE_LINE_COM = /^\s*(\/\/|#)/;
+const RE_STR = /(".*?"|'.*?')/g;
+const RE_ATTR = /\s([a-zA-Z0-9\-:]+)=/g;
+const RE_TAG = /(&lt;\/?)([a-zA-Z0-9\-]+)/g;
 
-        function highlightSyntax(rawLine) {
-          let escaped = rawLine
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;');
+function highlightSyntax(rawLine) {
+  const leadingMatch = rawLine.match(RE_LEADING);
+  const leadingSpaces = leadingMatch[1];
+  const codePart = leadingMatch[2];
+  // 공백이 2칸 이상일 때만 줄당 딱 1개의 span 생성 (속도 저하 없이 들여쓰기 영역만 세로선 표시)
+  const indentHtml = leadingSpaces.length >= 2
+    ? '<span class="indent-guide">' + leadingSpaces + '</span>'
+    : leadingSpaces;
 
-          // 1. 접기 배지 보호
-          const badges = [];
-          escaped = escaped.replace(RE_BADGE, function(match) {
-            badges.push('<span class="fold-badge">' + match + '</span>');
-            return '___BADGE_' + (badges.length - 1) + '___';
-          });
+  let escaped = codePart
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
 
-          // 2. 주석 처리
-          if (RE_HTML_COM.test(escaped) || RE_LINE_COM.test(escaped)) {
-            escaped = '<span class="hl-com">' + escaped + '</span>';
-          }
-          // 3. 일반 코드 (문자열 보호 -> 속성 색상 -> 태그 색상)
-          else {
-            const strings = [];
-            escaped = escaped.replace(RE_STR, function(match) {
-              strings.push('<span class="hl-str">' + match + '</span>');
-              return '___STR_' + (strings.length - 1) + '___';
-            });
+  // 1. 접기 배지 보호
+  const badges = [];
+  escaped = escaped.replace(RE_BADGE, function(match) {
+    badges.push('<span class="fold-badge">' + match + '</span>');
+    return '___BADGE_' + (badges.length - 1) + '___';
+  });
 
-            escaped = escaped.replace(RE_ATTR, ' <span class="hl-attr">$1</span>=');
-            escaped = escaped.replace(RE_TAG, '$1<span class="hl-tag">$2</span>');
+  // 2. 주석 처리
+  if (RE_HTML_COM.test(escaped) || RE_LINE_COM.test(escaped)) {
+    escaped = '<span class="hl-com">' + escaped + '</span>';
+  }
+  // 3. 일반 코드 (문자열 보호 -> 속성 색상 -> 태그 색상)
+  else {
+    const strings = [];
+    escaped = escaped.replace(RE_STR, function(match) {
+      strings.push('<span class="hl-str">' + match + '</span>');
+      return '___STR_' + (strings.length - 1) + '___';
+    });
 
-            escaped = escaped.replace(/___STR_(\d+)___/g, function(_, idx) {
-              return strings[idx];
-            });
-          }
+    escaped = escaped.replace(RE_ATTR, ' <span class="hl-attr">$1</span>=');
+    escaped = escaped.replace(RE_TAG, '$1<span class="hl-tag">$2</span>');
 
-          // 4. 접기 배지 복원
-          escaped = escaped.replace(/___BADGE_(\d+)___/g, function(_, idx) {
-            return badges[idx];
-          });
+    escaped = escaped.replace(/___STR_(\d+)___/g, function(_, idx) {
+      return strings[idx];
+    });
+  }
 
-          return escaped;
-        }
+  // 4. 접기 배지 복원
+  escaped = escaped.replace(/___BADGE_(\d+)___/g, function(_, idx) {
+    return badges[idx];
+  });
+
+  return indentHtml + escaped;
+}
+
 
 
 
