@@ -209,27 +209,12 @@ function highlightSyntax(rawLine) {
     });
   }
 
-  escaped = escaped.replace(/___BADGE_(\d+)___/g, function(_, idx) {
+    escaped = escaped.replace(/___BADGE_(\d+)___/g, function(_, idx) {
     return badges[idx];
   });
-
   return indentHtml + escaped;
 }
 
-
-            // 보호해 둔 문자열 복원
-            escaped = escaped.replace(/___STR_(\d+)___/g, function(_, idx) {
-              return strings[idx];
-            });
-          }
-
-          // 5. 보호해 둔 접기 배지 복원
-          escaped = escaped.replace(/___BADGE_(\d+)___/g, function(_, idx) {
-            return badges[idx];
-          });
-
-          return indentHtml + escaped;
-        }
 
         function updateUI() {
           const lines = editor.value.split('\n');
@@ -404,15 +389,15 @@ function highlightSyntax(rawLine) {
           backdrop.scrollLeft = editor.scrollLeft;
         }
         let isRenderScheduled = false;
-
 function scheduleUpdateUI() {
   if (isRenderScheduled) return;
   isRenderScheduled = true;
   requestAnimationFrame(() => {
-    scheduleUpdateUI();
+    updateUI(); // <-- 실제 화면을 그리는 updateUI()로 변경
     isRenderScheduled = false;
   });
 }
+
 
 // 타이핑 시 즉시 실행 대신 프레임 단위로 예약 실행
 editor.addEventListener('input', scheduleUpdateUI);
