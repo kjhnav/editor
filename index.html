@@ -83,27 +83,18 @@
       }
       .backdrop {
         color: #d4d4d4; pointer-events: none; overflow: hidden; z-index: 1;
+        /* JS 연산 없이 CSS만으로 2칸(2ch)마다 세로선 초고속 렌더링 */
+        background-image: repeating-linear-gradient(
+        to right,
+        #383838 0px,
+        #383838 1px,
+        transparent 1px,
+        transparent 2ch
+        );
+        background-position: 15px 0;
+        background-attachment: local;
       }
-      textarea {
-        background: transparent; color: transparent; resize: none;
-        overflow: auto; z-index: 2; caret-color: #ffffff;
-      }
-      textarea::selection {
-        background: rgba(38, 79, 120, 0.7); /* 드래그 선택 시 파란색 반투명 하이라이트 */
-      }
-      .fold-badge {
-        background-color: #264f78;
-        outline: 1px solid #4fc1ff;
-        color: #9cdcfe; /* 접힌 배지 글자도 선명하게 표시 */
-        border-radius: 3px;
-      }
-      /* 문법 강조 색상 클래스 */
-      .hl-tag { color: #569cd6; }     /* HTML 태그 (<div, >) */
-      .hl-attr { color: #9cdcfe; }    /* 속성명 (class, style) */
-      .hl-str { color: #ce9178; }     /* 문자열 ("...", '...') */
-      .hl-com { color: #6a9955; }     /* 주석 (<!-- -->, //, #) */
-      /* 세로 들여쓰기 가이드선 (Indent Guides) */
-      .indent-guide { border-left: 1px solid #383838; display: inline-block; }
+
     </style>
   </head>
   <body>
@@ -165,8 +156,6 @@
 
         // 문법 색상 강조 처리 함수 (글자 너비와 줄바꿈 위치를 100% 원본과 동일하게 유지)
         // 1. 정규표현식을 함수 밖(전역)에 한 번만 선언하여 재사용
-        const RE_LEADING = /^(\s*)(.*)$/;
-        const RE_TWO_SPACES = /  /g;
         const RE_BADGE = /(⟦↕.*?⟧)/g;
         const RE_HTML_COM = /^\s*&lt;!--.*--&gt;\s*$/;
         const RE_LINE_COM = /^\s*(\/\/|#)/;
@@ -175,32 +164,30 @@
         const RE_TAG = /(&lt;\/?)([a-zA-Z0-9\-]+)/g;
 
         function highlightSyntax(rawLine) {
-          const leadingMatch = rawLine.match(RE_LEADING);
-          const leadingSpaces = leadingMatch[1];
-          const codePart = leadingMatch[2];
-          const indentHtml = leadingSpaces.replace(RE_TWO_SPACES, '<span class="indent-guide">  </span>');
-
-          let escaped = codePart
+          let escaped = rawLine
           .replace(/&/g, '&amp;')
           .replace(/</g, '&lt;')
           .replace(/>/g, '&gt;');
 
+          // 1. 접기 배지 보호
           const badges = [];
           escaped = escaped.replace(RE_BADGE, function(match) {
             badges.push('<span class="fold-badge">' + match + '</span>');
             return '___BADGE_' + (badges.length - 1) + '___';
           });
 
+          // 2. 주석 처리
           if (RE_HTML_COM.test(escaped) || RE_LINE_COM.test(escaped)) {
             escaped = '<span class="hl-com">' + escaped + '</span>';
-          } else {
+          }
+          // 3. 일반 코드 (문자열 보호 -> 속성 색상 -> 태그 색상)
+          else {
             const strings = [];
             escaped = escaped.replace(RE_STR, function(match) {
               strings.push('<span class="hl-str">' + match + '</span>');
               return '___STR_' + (strings.length - 1) + '___';
             });
 
-            // ★ 순서 변경: 속성(attr=)을 먼저 강조한 후 태그(<tag)를 강조해야 꼬이지 않음
             escaped = escaped.replace(RE_ATTR, ' <span class="hl-attr">$1</span>=');
             escaped = escaped.replace(RE_TAG, '$1<span class="hl-tag">$2</span>');
 
@@ -209,43 +196,64 @@
             });
           }
 
+          // 4. 접기 배지 복원
           escaped = escaped.replace(/___BADGE_(\d+)___/g, function(_, idx) {
             return badges[idx];
           });
-          return indentHtml + escaped;
+
+          return escaped;
         }
 
 
-        function updateUI() {
+
+        let prevLineCount = -1;
+
+        function updateUI(forceGutter = false) {
           const lines = editor.value.split('\n');
-          let gutterHtml = '';
-          let backdropHtml = '';
+          const totalLines = lines.length;
 
-          for (let i = 0; i < lines.length; i++) {
-            const rawLine = lines[i];
-            const line = rawLine.trim();
+          // 1. 현재 화면에 보이는 줄 범위 계산 (줄 높이 24px 기준, 위아래 여유분 30줄)
+          const lineHeight = 24;
+          const visibleStart = Math.max(0, Math.floor(editor.scrollTop / lineHeight) - 30);
+          const visibleEnd = Math.min(totalLines, Math.ceil((editor.scrollTop + editor.clientHeight) / lineHeight) + 30);
 
-            const isFolded = rawLine.includes('⟦↕');
-            const isFoldable = !isFolded && (
-            line.endsWith('{') || line.endsWith(':') ||
-            (line.startsWith('<') && !line.startsWith('</') && !line.startsWith('<!') && !line.endsWith('/>') && !line.includes('</'))
-            );
-
-            let icon = '<span class="fold-btn"></span>';
-            if (isFolded) {
-              icon = '<span class="fold-btn folded" onclick="toggleFold(' + i + ')" title="펼치기">▶</span>';
-            } else if (isFoldable) {
-              icon = '<span class="fold-btn" onclick="toggleFold(' + i + ')" title="접기">▼</span>';
+          // 2. 줄 개수가 변했거나 접기/펼치기 시에만 줄 번호(gutter) 재생성
+          if (forceGutter || totalLines !== prevLineCount) {
+            let gutterHtml = '';
+            for (let i = 0; i < totalLines; i++) {
+              const rawLine = lines[i];
+              const line = rawLine.trim();
+              const isFolded = rawLine.includes('⟦↕');
+              const isFoldable = !isFolded && (
+              line.endsWith('{') || line.endsWith(':') ||
+              (line.startsWith('<') && !line.startsWith('</') && !line.startsWith('<!') && !line.endsWith('/>') && !line.includes('</'))
+              );
+              let icon = '<span class="fold-btn"></span>';
+              if (isFolded) {
+                icon = '<span class="fold-btn folded" onclick="toggleFold(' + i + ')" title="펼치기">▶</span>';
+              } else if (isFoldable) {
+                icon = '<span class="fold-btn" onclick="toggleFold(' + i + ')" title="접기">▼</span>';
+              }
+              gutterHtml += '<div class="gutter-row">' + (i + 1) + icon + '</div>';
             }
-            gutterHtml += '<div class="gutter-row">' + (i + 1) + icon + '</div>';
-
-            backdropHtml += highlightSyntax(rawLine) + '\n';
-
+            gutter.innerHTML = gutterHtml;
+            prevLineCount = totalLines;
           }
-          gutter.innerHTML = gutterHtml;
-          backdrop.innerHTML = backdropHtml;
+
+          // 3. 화면에 보이는 범위만 문법 강조 적용 (나머지는 가벼운 이스케이프만 수행)
+          const backdropLines = new Array(totalLines);
+          for (let i = 0; i < totalLines; i++) {
+            if (i >= visibleStart && i <= visibleEnd) {
+              backdropLines[i] = highlightSyntax(lines[i]);
+            } else {
+              backdropLines[i] = lines[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            }
+          }
+
+          backdrop.innerHTML = backdropLines.join('\n') + '\n';
           syncScroll();
         }
+
         function toggleFold(lineIndex) {
           const lines = editor.value.split('\n');
           const targetLine = lines[lineIndex];
