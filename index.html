@@ -20,6 +20,13 @@
         border-bottom: 1px solid #3c3c3c; font-family: sans-serif;
       }
       .btn-group { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+      .btn-group.hidden { display: none; }
+      .toggle-header-btn {
+        background: #333333; border: 1px solid #454545; padding: 4px 10px;
+        font-size: 12px; color: #cccccc; margin-left: auto;
+      }
+      .toggle-header-btn:hover { background: #4a4a4a; color: #ffffff; }
+
       button {
         background: #4caf50; color: white; border: none; padding: 8px 16px;
         font-weight: bold; border-radius: 4px; cursor: pointer; font-size: 14px;
@@ -110,11 +117,11 @@
       .indent-guide {
         display: inline-block;
         background-image: repeating-linear-gradient(
-          to right,
-          #383838 0px,
-          #383838 1px,
-          transparent 1px,
-          transparent 2ch
+        to right,
+        #383838 0px,
+        #383838 1px,
+        transparent 1px,
+        transparent 2ch
         );
       }
     </style>
@@ -122,27 +129,30 @@
   </head>
   <body>
     <header>
-      <div>
-        <strong>코드 에디터</strong>
-        <span style="font-size:12px; color:#aaa;">(Alt+O 열기 / Alt+S 백업 / Alt+W 최종확정 | Alt+1~7 레벨접기, Alt+0 전체)</span>
+      <div style="display: flex; align-items: center; gap: 12px; width: 100%;">
+        <div>
+          <strong>코드 에디터</strong>
+          <span style="font-size:12px; color:#aaa;">
+            (Alt+O 열기 / Alt+S 백업 / Alt+W 최종확정 / Alt+F 줄맞춤 / Alt+R 실행 | Alt+1~7 레벨, Alt+[/] 단계조절, Alt+0 전체)
+          </span>
+        </div>
+        <button class="toggle-header-btn" id="toggleMenuBtn" onclick="toggleHeaderMenu()" title="메뉴 버튼 숨기기/보이기 (단축키: Alt+H)">▲ 숨기기</button>
       </div>
-      <div class="btn-group">
-        <!-- 파일 불러오기 / 증분 백업 / 최종 확정 추가 -->
+      <div class="btn-group" id="headerBtnGroup">
         <div class="file-controls">
           <button class="secondary" onclick="openFileFromFolder()" title="작업 폴더를 선택하고 파일 불러오기 (단축키: Alt+O)">📂 열기</button>
           <span class="file-name-badge" id="currentFileName" title="현재 작업 중인 파일">새 파일</span>
           <button class="warn" onclick="saveIncrementalBackup()" title="원래이름01, 02... 형태로 자동 백업 저장 (단축키: Alt+S)">💾 백업저장</button>
           <button class="danger" onclick="finalizeAndCleanBackups()" title="원래 파일로 최종 덮어쓰고 백업 파일 모두 삭제 (단축키: Alt+W)">✅ 최종확정</button>
         </div>
-        <button class="secondary" onclick="formatCode()" title="HTML/CSS/JS 코드 자동 들여쓰기">줄맞춤</button>
-        <!-- 레벨 증가/감소 컨트롤 -->
+        <button class="secondary" onclick="formatCode()" title="HTML/CSS/JS 코드 전체 들여쓰기 정렬 (단축키: Alt+F)">줄맞춤</button>
         <div class="level-control" title="계층(깊이)별 접기/펼치기 (단축키: Alt+1~7)">
-          <button onclick="changeFoldLevel(-1)" title="한 단계 더 접기">－</button>
+          <button onclick="changeFoldLevel(-1)" title="한 단계 더 접기 (단축키: Alt+[)">－</button>
           <span class="level-display" id="levelDisplay">전체</span>
-          <button onclick="changeFoldLevel(1)" title="한 단계 더 펼치기">＋</button>
+          <button onclick="changeFoldLevel(1)" title="한 단계 더 펼치기 (단축키: Alt+])">＋</button>
         </div>
         <button class="secondary" onclick="resetFold()" title="접힌 코드 모두 펼치기 (단축키: Alt+0)">모두 펼치기</button>
-        <button onclick="openPreview()" title="HTML 코드를 새 브라우저 탭에서 실행하여 확인">새 창으로 결과 보기 ▶</button>
+        <button onclick="openPreview()" title="HTML 코드를 새 브라우저 탭에서 실행하여 확인 (단축키: Alt+R)">새 창으로 결과 보기 ▶</button>
       </div>
     </header>
     <div class="editor-container">
@@ -180,61 +190,61 @@
         // 문법 색상 강조 처리 함수 (글자 너비와 줄바꿈 위치를 100% 원본과 동일하게 유지)
         // 1. 정규표현식을 함수 밖(전역)에 한 번만 선언하여 재사용
         const RE_LEADING = /^(\s*)(.*)$/;
-const RE_BADGE = /(⟦↕.*?⟧)/g;
-const RE_HTML_COM = /^\s*&lt;!--.*--&gt;\s*$/;
-const RE_LINE_COM = /^\s*(\/\/|#)/;
-const RE_STR = /(".*?"|'.*?')/g;
-const RE_ATTR = /\s([a-zA-Z0-9\-:]+)=/g;
-const RE_TAG = /(&lt;\/?)([a-zA-Z0-9\-]+)/g;
+        const RE_BADGE = /(⟦↕.*?⟧)/g;
+        const RE_HTML_COM = /^\s*&lt;!--.*--&gt;\s*$/;
+        const RE_LINE_COM = /^\s*(\/\/|#)/;
+        const RE_STR = /(".*?"|'.*?')/g;
+        const RE_ATTR = /\s([a-zA-Z0-9\-:]+)=/g;
+        const RE_TAG = /(&lt;\/?)([a-zA-Z0-9\-]+)/g;
 
-function highlightSyntax(rawLine) {
-  const leadingMatch = rawLine.match(RE_LEADING);
-  const leadingSpaces = leadingMatch[1];
-  const codePart = leadingMatch[2];
-  // 공백이 2칸 이상일 때만 줄당 딱 1개의 span 생성 (속도 저하 없이 들여쓰기 영역만 세로선 표시)
-  const indentHtml = leadingSpaces.length >= 2
-    ? '<span class="indent-guide">' + leadingSpaces + '</span>'
-    : leadingSpaces;
+        function highlightSyntax(rawLine) {
+          const leadingMatch = rawLine.match(RE_LEADING);
+          const leadingSpaces = leadingMatch[1];
+          const codePart = leadingMatch[2];
+          // 공백이 2칸 이상일 때만 줄당 딱 1개의 span 생성 (속도 저하 없이 들여쓰기 영역만 세로선 표시)
+          const indentHtml = leadingSpaces.length >= 2
+          ? '<span class="indent-guide">' + leadingSpaces + '</span>'
+          : leadingSpaces;
 
-  let escaped = codePart
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+          let escaped = codePart
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
 
-  // 1. 접기 배지 보호
-  const badges = [];
-  escaped = escaped.replace(RE_BADGE, function(match) {
-    badges.push('<span class="fold-badge">' + match + '</span>');
-    return '___BADGE_' + (badges.length - 1) + '___';
-  });
+          // 1. 접기 배지 보호
+          const badges = [];
+          escaped = escaped.replace(RE_BADGE, function(match) {
+            badges.push('<span class="fold-badge">' + match + '</span>');
+            return '___BADGE_' + (badges.length - 1) + '___';
+          });
 
-  // 2. 주석 처리
-  if (RE_HTML_COM.test(escaped) || RE_LINE_COM.test(escaped)) {
-    escaped = '<span class="hl-com">' + escaped + '</span>';
-  }
-  // 3. 일반 코드 (문자열 보호 -> 속성 색상 -> 태그 색상)
-  else {
-    const strings = [];
-    escaped = escaped.replace(RE_STR, function(match) {
-      strings.push('<span class="hl-str">' + match + '</span>');
-      return '___STR_' + (strings.length - 1) + '___';
-    });
+          // 2. 주석 처리
+          if (RE_HTML_COM.test(escaped) || RE_LINE_COM.test(escaped)) {
+            escaped = '<span class="hl-com">' + escaped + '</span>';
+          }
+          // 3. 일반 코드 (문자열 보호 -> 속성 색상 -> 태그 색상)
+          else {
+            const strings = [];
+            escaped = escaped.replace(RE_STR, function(match) {
+              strings.push('<span class="hl-str">' + match + '</span>');
+              return '___STR_' + (strings.length - 1) + '___';
+            });
 
-    escaped = escaped.replace(RE_ATTR, ' <span class="hl-attr">$1</span>=');
-    escaped = escaped.replace(RE_TAG, '$1<span class="hl-tag">$2</span>');
+            escaped = escaped.replace(RE_ATTR, ' <span class="hl-attr">$1</span>=');
+            escaped = escaped.replace(RE_TAG, '$1<span class="hl-tag">$2</span>');
 
-    escaped = escaped.replace(/___STR_(\d+)___/g, function(_, idx) {
-      return strings[idx];
-    });
-  }
+            escaped = escaped.replace(/___STR_(\d+)___/g, function(_, idx) {
+              return strings[idx];
+            });
+          }
 
-  // 4. 접기 배지 복원
-  escaped = escaped.replace(/___BADGE_(\d+)___/g, function(_, idx) {
-    return badges[idx];
-  });
+          // 4. 접기 배지 복원
+          escaped = escaped.replace(/___BADGE_(\d+)___/g, function(_, idx) {
+            return badges[idx];
+          });
 
-  return indentHtml + escaped;
-}
+          return indentHtml + escaped;
+        }
 
 
 
@@ -532,18 +542,30 @@ function highlightSyntax(rawLine) {
           applyFoldByLevel(nextLevel);
         }
 
+                function toggleHeaderMenu() {
+          const btnGroup = document.getElementById('headerBtnGroup');
+          const toggleBtn = document.getElementById('toggleMenuBtn');
+          const isHidden = btnGroup.classList.toggle('hidden');
+          toggleBtn.textContent = isHidden ? '▼ 펼치기' : '▲ 숨기기';
+        }
+
         window.addEventListener('keydown', function(e) {
           if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-            // 1. 레벨 접기/펼치기 (Alt + 1~7, Alt + 0)
+            // 1. 레벨 접기/펼치기 (Alt + 1~7, Alt + 0, Alt + [ / ])
             if (e.key >= '1' && e.key <= '7') {
               e.preventDefault();
               setFoldLevel(parseInt(e.key, 10));
             } else if (e.key === '0') {
               e.preventDefault();
               setFoldLevel(0);
+            } else if (e.code === 'BracketLeft') {
+              e.preventDefault();
+              changeFoldLevel(-1);
+            } else if (e.code === 'BracketRight') {
+              e.preventDefault();
+              changeFoldLevel(1);
             }
-            // 2. 파일 관리 (Alt + O: 열기, Alt + S: 백업저장, Alt + W: 최종확정)
-            // e.code를 사용하면 한글 입력 모드에서도 정확히 작동합니다!
+            // 2. 파일 및 에디터 기능 (한글 입력 모드에서도 작동하도록 e.code 사용)
             else if (e.code === 'KeyO') {
               e.preventDefault();
               openFileFromFolder();
@@ -553,9 +575,19 @@ function highlightSyntax(rawLine) {
             } else if (e.code === 'KeyW') {
               e.preventDefault();
               finalizeAndCleanBackups();
+            } else if (e.code === 'KeyF') {
+              e.preventDefault();
+              formatCode();
+            } else if (e.code === 'KeyR') {
+              e.preventDefault();
+              openPreview();
+            } else if (e.code === 'KeyH') {
+              e.preventDefault();
+              toggleHeaderMenu();
             }
           }
         });
+
 
         // --- 증분 백업 저장(01, 02...) 및 최종 확정(백업 일괄 삭제) 로직 추가 ---
         let dirHandle = null;
