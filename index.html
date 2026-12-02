@@ -85,6 +85,25 @@
         background-color: #1e1e1e; /* 어두운 배경색 명시 */
         color: #d4d4d4; pointer-events: none; overflow: hidden; z-index: 1;
       }
+      textarea {
+        background: transparent; color: transparent; resize: none;
+        overflow: auto; z-index: 2; caret-color: #ffffff;
+      }
+      textarea::selection {
+        background: rgba(38, 79, 120, 0.7);
+      }
+      .fold-badge {
+        background-color: #264f78;
+        outline: 1px solid #4fc1ff;
+        color: #9cdcfe;
+        border-radius: 3px;
+      }
+      /* 문법 강조 색상 클래스 */
+      .hl-tag { color: #569cd6; }
+      .hl-attr { color: #9cdcfe; }
+      .hl-str { color: #ce9178; }
+      .hl-com { color: #6a9955; }
+      /* 세로 들여쓰기 가이드선 */
       .indent-guide {
         display: inline-block;
         background-image: repeating-linear-gradient(
@@ -95,9 +114,8 @@
           transparent 2ch
         );
       }
-
-
     </style>
+
   </head>
   <body>
     <header>
