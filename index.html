@@ -165,55 +165,55 @@
 
         // 문법 색상 강조 처리 함수 (글자 너비와 줄바꿈 위치를 100% 원본과 동일하게 유지)
         // 1. 정규표현식을 함수 밖(전역)에 한 번만 선언하여 재사용
-const RE_LEADING = /^(\s*)(.*)$/;
-const RE_TWO_SPACES = /  /g;
-const RE_BADGE = /(⟦↕.*?⟧)/g;
-const RE_HTML_COM = /^\s*&lt;!--.*--&gt;\s*$/;
-const RE_LINE_COM = /^\s*(\/\/|#)/;
-const RE_STR = /(".*?"|'.*?')/g;
-const RE_ATTR = /\s([a-zA-Z0-9\-:]+)=/g;
-const RE_TAG = /(&lt;\/?)([a-zA-Z0-9\-]+)/g;
+        const RE_LEADING = /^(\s*)(.*)$/;
+        const RE_TWO_SPACES = /  /g;
+        const RE_BADGE = /(⟦↕.*?⟧)/g;
+        const RE_HTML_COM = /^\s*&lt;!--.*--&gt;\s*$/;
+        const RE_LINE_COM = /^\s*(\/\/|#)/;
+        const RE_STR = /(".*?"|'.*?')/g;
+        const RE_ATTR = /\s([a-zA-Z0-9\-:]+)=/g;
+        const RE_TAG = /(&lt;\/?)([a-zA-Z0-9\-]+)/g;
 
-function highlightSyntax(rawLine) {
-  const leadingMatch = rawLine.match(RE_LEADING);
-  const leadingSpaces = leadingMatch[1];
-  const codePart = leadingMatch[2];
-  const indentHtml = leadingSpaces.replace(RE_TWO_SPACES, '<span class="indent-guide">  </span>');
+        function highlightSyntax(rawLine) {
+          const leadingMatch = rawLine.match(RE_LEADING);
+          const leadingSpaces = leadingMatch[1];
+          const codePart = leadingMatch[2];
+          const indentHtml = leadingSpaces.replace(RE_TWO_SPACES, '<span class="indent-guide">  </span>');
 
-  let escaped = codePart
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;');
+          let escaped = codePart
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
 
-  const badges = [];
-  escaped = escaped.replace(RE_BADGE, function(match) {
-    badges.push('<span class="fold-badge">' + match + '</span>');
-    return '___BADGE_' + (badges.length - 1) + '___';
-  });
+          const badges = [];
+          escaped = escaped.replace(RE_BADGE, function(match) {
+            badges.push('<span class="fold-badge">' + match + '</span>');
+            return '___BADGE_' + (badges.length - 1) + '___';
+          });
 
-  if (RE_HTML_COM.test(escaped) || RE_LINE_COM.test(escaped)) {
-    escaped = '<span class="hl-com">' + escaped + '</span>';
-  } else {
-    const strings = [];
-    escaped = escaped.replace(RE_STR, function(match) {
-      strings.push('<span class="hl-str">' + match + '</span>');
-      return '___STR_' + (strings.length - 1) + '___';
-    });
+          if (RE_HTML_COM.test(escaped) || RE_LINE_COM.test(escaped)) {
+            escaped = '<span class="hl-com">' + escaped + '</span>';
+          } else {
+            const strings = [];
+            escaped = escaped.replace(RE_STR, function(match) {
+              strings.push('<span class="hl-str">' + match + '</span>');
+              return '___STR_' + (strings.length - 1) + '___';
+            });
 
-    // ★ 순서 변경: 속성(attr=)을 먼저 강조한 후 태그(<tag)를 강조해야 꼬이지 않음
-    escaped = escaped.replace(RE_ATTR, ' <span class="hl-attr">$1</span>=');
-    escaped = escaped.replace(RE_TAG, '$1<span class="hl-tag">$2</span>');
+            // ★ 순서 변경: 속성(attr=)을 먼저 강조한 후 태그(<tag)를 강조해야 꼬이지 않음
+            escaped = escaped.replace(RE_ATTR, ' <span class="hl-attr">$1</span>=');
+            escaped = escaped.replace(RE_TAG, '$1<span class="hl-tag">$2</span>');
 
-    escaped = escaped.replace(/___STR_(\d+)___/g, function(_, idx) {
-      return strings[idx];
-    });
-  }
+            escaped = escaped.replace(/___STR_(\d+)___/g, function(_, idx) {
+              return strings[idx];
+            });
+          }
 
-    escaped = escaped.replace(/___BADGE_(\d+)___/g, function(_, idx) {
-    return badges[idx];
-  });
-  return indentHtml + escaped;
-}
+          escaped = escaped.replace(/___BADGE_(\d+)___/g, function(_, idx) {
+            return badges[idx];
+          });
+          return indentHtml + escaped;
+        }
 
 
         function updateUI() {
@@ -321,8 +321,6 @@ function highlightSyntax(rawLine) {
           const end = this.selectionEnd;
           const textBefore = this.value.substring(0, start);
           const textAfter = this.value.substring(end);
-          const lineStart = textBefore.lastIndexOf('\n') + 1;
-          const currentLineBeforeCursor = textBefore.substring(lineStart);
 
           // 1. Tab 키: 공백 2칸 들여쓰기
           if (e.key === 'Tab') {
@@ -331,78 +329,40 @@ function highlightSyntax(rawLine) {
             this.selectionStart = this.selectionEnd = start + 2;
             scheduleUpdateUI();
           }
-          // 2. 닫는 중괄호 '}' 입력 시: 현재 줄이 공백만 있다면 즉시 2칸 왼쪽으로 자동 내어쓰기
-          else if (e.key === '}') {
-            if (/^\s{2,}$/.test(currentLineBeforeCursor)) {
-              e.preventDefault();
-              const newIndent = currentLineBeforeCursor.slice(2);
-              this.value = this.value.substring(0, lineStart) + newIndent + '}' + textAfter;
-              this.selectionStart = this.selectionEnd = lineStart + newIndent.length + 1;
-              scheduleUpdateUI();
-            }
-          }
-          // 3. 닫는 태그 '</' 입력 시 ('/' 누르는 순간): 즉시 2칸 왼쪽으로 자동 내어쓰기
-          else if (e.key === '/') {
-            if (/^\s{2,}<$/.test(currentLineBeforeCursor)) {
-              e.preventDefault();
-              const newIndent = currentLineBeforeCursor.slice(2, -1); // 공백 2칸 줄이고 '<' 제거
-              this.value = this.value.substring(0, lineStart) + newIndent + '</' + textAfter;
-              this.selectionStart = this.selectionEnd = lineStart + newIndent.length + 2;
-              scheduleUpdateUI();
-            }
-          }
-          // 4. Enter 키: RStudio 스타일 스마트 자동 들여쓰기 & 닫는 블록 자동 생성
+          // 2. Enter 키: 자동 계산 없이 현재 줄의 앞 공백만 유지
           else if (e.key === 'Enter') {
             e.preventDefault();
+            const lineStart = textBefore.lastIndexOf('\n') + 1;
+            const currentLineBeforeCursor = textBefore.substring(lineStart);
             const indentMatch = currentLineBeforeCursor.match(/^\s*/);
-            const baseIndent = indentMatch ? indentMatch : '';
-            const trimmed = currentLineBeforeCursor.trim();
-
-            // 커서 바로 앞이 '{' 이고 뒤가 '}' 인 경우 (예: body {|} 에서 Enter)
-            if (trimmed.endsWith('{') && textAfter.trimStart().startsWith('}')) {
-              const insert = '\n' + baseIndent + '  \n' + baseIndent;
-              this.value = textBefore + insert + textAfter.trimStart();
-              this.selectionStart = this.selectionEnd = start + baseIndent.length + 3;
-            }
-            // 여는 태그나 '{', ':' 뒤에서 Enter 친 경우 -> 다음 줄 자동 2칸 들여쓰기
-            else if (!trimmed.includes('⟦↕') && (
-            trimmed.endsWith('{') ||
-            trimmed.endsWith(':') ||
-            (trimmed.startsWith('<') && !trimmed.startsWith('</') && !trimmed.endsWith('/>') && !trimmed.includes('</') && !/^<(br|hr|img|input|meta|link)\b/i.test(trimmed))
-            )) {
-              const insert = '\n' + baseIndent + '  ';
-              this.value = textBefore + insert + textAfter;
-              this.selectionStart = this.selectionEnd = start + insert.length;
-            }
-            // 일반 줄에서 Enter 친 경우 -> 현재 줄의 들여쓰기 깊이 그대로 유지
-            else {
-              const insert = '\n' + baseIndent;
-              this.value = textBefore + insert + textAfter;
-              this.selectionStart = this.selectionEnd = start + insert.length;
-            }
+            const baseIndent = indentMatch ? indentMatch[0] : '';
+            const insert = '\n' + baseIndent;
+            this.value = textBefore + insert + textAfter;
+            this.selectionStart = this.selectionEnd = start + insert.length;
             scheduleUpdateUI();
           }
         });
+
         function syncScroll() {
           gutter.scrollTop = editor.scrollTop;
           backdrop.scrollTop = editor.scrollTop;
           backdrop.scrollLeft = editor.scrollLeft;
         }
         let isRenderScheduled = false;
-function scheduleUpdateUI() {
-  if (isRenderScheduled) return;
-  isRenderScheduled = true;
-  requestAnimationFrame(() => {
-    updateUI(); // <-- 실제 화면을 그리는 updateUI()로 변경
-    isRenderScheduled = false;
-  });
-}
+        function scheduleUpdateUI() {
+          if (isRenderScheduled) return;
+          isRenderScheduled = true;
+          requestAnimationFrame(() => {
+            updateUI(); // <-- 실제 화면을 그리는 updateUI()로 변경
+            isRenderScheduled = false;
+          });
+        }
 
 
-// 타이핑 시 즉시 실행 대신 프레임 단위로 예약 실행
-editor.addEventListener('input', scheduleUpdateUI);
+        // 타이핑 시 즉시 실행 대신 프레임 단위로 예약 실행
+        editor.addEventListener('input', scheduleUpdateUI);
 
-                editor.addEventListener('scroll', syncScroll);
+        editor.addEventListener('scroll', syncScroll);
         function openPreview() {
           let codeToRun = editor.value;
           let restored = true;
@@ -511,13 +471,10 @@ editor.addEventListener('input', scheduleUpdateUI);
 
         function setFoldLevel(targetLevel) {
           unfoldAll();
-          formatCode();
           applyFoldByLevel(targetLevel === 0 ? Infinity : targetLevel);
         }
-
         function changeFoldLevel(delta) {
           unfoldAll();
-          formatCode();
           const maxLevel = getMaxFoldLevel();
 
           let nextLevel;
