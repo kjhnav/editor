@@ -164,49 +164,58 @@
         let currentViewLevel = Infinity;
 
         // 문법 색상 강조 처리 함수 (글자 너비와 줄바꿈 위치를 100% 원본과 동일하게 유지)
-        function highlightSyntax(rawLine) {
-          // 0. 줄 맨 앞의 들여쓰기 공백 분리 및 2칸마다 세로 가이드선 생성
-          const leadingMatch = rawLine.match(/^(\s*)(.*)$/);
-          const leadingSpaces = leadingMatch[1];
-          const codePart = leadingMatch[2];
+        // 1. 정규표현식을 함수 밖(전역)에 한 번만 선언하여 재사용
+const RE_LEADING = /^(\s*)(.*)$/;
+const RE_TWO_SPACES = /  /g;
+const RE_BADGE = /(⟦↕.*?⟧)/g;
+const RE_HTML_COM = /^\s*&lt;!--.*--&gt;\s*$/;
+const RE_LINE_COM = /^\s*(\/\/|#)/;
+const RE_STR = /(".*?"|'.*?')/g;
+const RE_ATTR = /\s([a-zA-Z0-9\-:]+)=/g;
+const RE_TAG = /(&lt;\/?)([a-zA-Z0-9\-]+)/g;
 
-          // 공백 2칸마다 왼쪽 테두리(세로선)가 있는 span으로 변환
-          const indentHtml = leadingSpaces.replace(/  /g, '<span class="indent-guide">  </span>');
+function highlightSyntax(rawLine) {
+  const leadingMatch = rawLine.match(RE_LEADING);
+  const leadingSpaces = leadingMatch[1];
+  const codePart = leadingMatch[2];
+  const indentHtml = leadingSpaces.replace(RE_TWO_SPACES, '<span class="indent-guide">  </span>');
 
-          let escaped = codePart
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;');
+  let escaped = codePart
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;');
 
-          // 1. 접기 배지(⟦↕ ... ⟧) 보호 및 스타일링
-          const badges = [];
-          escaped = escaped.replace(/(⟦↕.*?⟧)/g, function(match) {
-            badges.push('<span class="fold-badge">' + match + '</span>');
-            return '___BADGE_' + (badges.length - 1) + '___';
-          });
+  const badges = [];
+  escaped = escaped.replace(RE_BADGE, function(match) {
+    badges.push('<span class="fold-badge">' + match + '</span>');
+    return '___BADGE_' + (badges.length - 1) + '___';
+  });
 
-          // 2. HTML 주석 (<!-- ... -->)
-          if (/^\s*&lt;!--.*--&gt;\s*$/.test(escaped)) {
-            escaped = '<span class="hl-com">' + escaped + '</span>';
-          }
-          // 3. JS/CSS/Python 한 줄 주석 (// 또는 # 으로 시작하는 줄)
-          else if (/^\s*(\/\/|#)/.test(escaped)) {
-            escaped = '<span class="hl-com">' + escaped + '</span>';
-          }
-          // 4. 일반 코드 (문자열 -> 태그 -> 속성 순서로 색상 입히기)
-          else {
-            // 문자열 ("..." 또는 '...') 먼저 보호하면서 색상 적용
-            const strings = [];
-            escaped = escaped.replace(/(".*?"|'.*?')/g, function(match) {
-              strings.push('<span class="hl-str">' + match + '</span>');
-              return '___STR_' + (strings.length - 1) + '___';
-            });
+  if (RE_HTML_COM.test(escaped) || RE_LINE_COM.test(escaped)) {
+    escaped = '<span class="hl-com">' + escaped + '</span>';
+  } else {
+    const strings = [];
+    escaped = escaped.replace(RE_STR, function(match) {
+      strings.push('<span class="hl-str">' + match + '</span>');
+      return '___STR_' + (strings.length - 1) + '___';
+    });
 
-            // HTML 여는 태그(<tag) 및 닫는 태그(</tag) 색상 적용
-            escaped = escaped.replace(/(&lt;\/?)([a-zA-Z0-9\-]+)/g, '$1<span class="hl-tag">$2</span>');
+    // ★ 순서 변경: 속성(attr=)을 먼저 강조한 후 태그(<tag)를 강조해야 꼬이지 않음
+    escaped = escaped.replace(RE_ATTR, ' <span class="hl-attr">$1</span>=');
+    escaped = escaped.replace(RE_TAG, '$1<span class="hl-tag">$2</span>');
 
-            // HTML 속성명 (attr=) 색상 적용
-            escaped = escaped.replace(/\s([a-zA-Z0-9\-:]+)=/g, ' <span class="hl-attr">$1</span>=');
+    escaped = escaped.replace(/___STR_(\d+)___/g, function(_, idx) {
+      return strings[idx];
+    });
+  }
+
+  escaped = escaped.replace(/___BADGE_(\d+)___/g, function(_, idx) {
+    return badges[idx];
+  });
+
+  return indentHtml + escaped;
+}
+
 
             // 보호해 둔 문자열 복원
             escaped = escaped.replace(/___STR_(\d+)___/g, function(_, idx) {
@@ -262,7 +271,7 @@
               lines.splice(lineIndex, 1, ...originalLines);
               foldedBlocks.delete(idMatch[1]);
               editor.value = lines.join('\n');
-              updateUI();
+              scheduleUpdateUI();
             }
             return;
           }
@@ -284,7 +293,7 @@
             const summary = targetLine + '  ⟦↕ ' + hiddenCount + '줄 접힘 #' + id + '⟧  ' + lines[endIndex].trim();
             lines.splice(lineIndex, endIndex - lineIndex + 1, summary);
             editor.value = lines.join('\n');
-            updateUI();
+            scheduleUpdateUI();
           }
         }
         editor.addEventListener('click', function() {
@@ -320,7 +329,7 @@
             }
           }
           editor.value = lines.join('\n');
-          updateUI();
+          scheduleUpdateUI();
         }
         editor.addEventListener('keydown', function(e) {
           const start = this.selectionStart;
@@ -335,7 +344,7 @@
             e.preventDefault();
             this.value = textBefore + '  ' + textAfter;
             this.selectionStart = this.selectionEnd = start + 2;
-            updateUI();
+            scheduleUpdateUI();
           }
           // 2. 닫는 중괄호 '}' 입력 시: 현재 줄이 공백만 있다면 즉시 2칸 왼쪽으로 자동 내어쓰기
           else if (e.key === '}') {
@@ -344,7 +353,7 @@
               const newIndent = currentLineBeforeCursor.slice(2);
               this.value = this.value.substring(0, lineStart) + newIndent + '}' + textAfter;
               this.selectionStart = this.selectionEnd = lineStart + newIndent.length + 1;
-              updateUI();
+              scheduleUpdateUI();
             }
           }
           // 3. 닫는 태그 '</' 입력 시 ('/' 누르는 순간): 즉시 2칸 왼쪽으로 자동 내어쓰기
@@ -354,7 +363,7 @@
               const newIndent = currentLineBeforeCursor.slice(2, -1); // 공백 2칸 줄이고 '<' 제거
               this.value = this.value.substring(0, lineStart) + newIndent + '</' + textAfter;
               this.selectionStart = this.selectionEnd = lineStart + newIndent.length + 2;
-              updateUI();
+              scheduleUpdateUI();
             }
           }
           // 4. Enter 키: RStudio 스타일 스마트 자동 들여쓰기 & 닫는 블록 자동 생성
@@ -386,7 +395,7 @@
               this.value = textBefore + insert + textAfter;
               this.selectionStart = this.selectionEnd = start + insert.length;
             }
-            updateUI();
+            scheduleUpdateUI();
           }
         });
         function syncScroll() {
@@ -394,8 +403,21 @@
           backdrop.scrollTop = editor.scrollTop;
           backdrop.scrollLeft = editor.scrollLeft;
         }
-        editor.addEventListener('input', updateUI);
-        editor.addEventListener('scroll', syncScroll);
+        let isRenderScheduled = false;
+
+function scheduleUpdateUI() {
+  if (isRenderScheduled) return;
+  isRenderScheduled = true;
+  requestAnimationFrame(() => {
+    scheduleUpdateUI();
+    isRenderScheduled = false;
+  });
+}
+
+// 타이핑 시 즉시 실행 대신 프레임 단위로 예약 실행
+editor.addEventListener('input', scheduleUpdateUI);
+
+                editor.addEventListener('scroll', syncScroll);
         function openPreview() {
           let codeToRun = editor.value;
           let restored = true;
@@ -445,7 +467,7 @@
             }
           }
           editor.value = formattedLines.join('\n');
-          updateUI();
+          scheduleUpdateUI();
         }
 
         // --- 레벨별 접기/펼치기 및 Alt+1~7 단축키 로직 ---
@@ -618,7 +640,7 @@
             foldedBlocks.clear();
             foldCounter = 1;
             editor.value = content;
-            updateUI();
+            scheduleUpdateUI();
 
             setTargetFileName(selectedName);
           } catch (err) {
@@ -718,7 +740,7 @@
           }
         }
 
-        updateUI();
+        scheduleUpdateUI();
       </script>
     </body>
   </html>
