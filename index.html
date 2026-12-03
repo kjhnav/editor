@@ -35,6 +35,8 @@
       button:hover { background: #45a049; }
       button.secondary { background: #007acc; }
       button.secondary:hover { background: #0062a3; }
+      button.docx-btn { background: #2b579a; }
+      button.docx-btn:hover { background: #1e3f72; }
       /* 파일 관리 버튼 및 파일명 표시 스타일 추가 */
       .file-controls {
         display: flex; align-items: center; gap: 6px;
@@ -87,6 +89,7 @@
         padding: 15px; font-size: 15px; line-height: 24px;
         font-family: 'Consolas', 'Courier New', monospace; tab-size: 2;
         white-space: pre; margin: 0; border: none; outline: none;
+        letter-spacing: 0px; font-variant-ligatures: none;
       }
       .backdrop {
         background-color: #1e1e1e; /* 어두운 배경색 명시 */
@@ -124,6 +127,25 @@
         transparent 2ch
         );
       }
+      /* 자체 플로팅 검색창 (Alt+F) */
+      .find-box {
+        position: fixed; top: 55px; right: 25px; z-index: 200;
+        background: #252526; border: 1px solid #454545; border-radius: 6px;
+        padding: 6px 10px; display: none; align-items: center; gap: 6px;
+        box-shadow: 0 4px 12px rgba(0, 0, 0, 0.5); font-family: sans-serif;
+      }
+      .find-box.open { display: flex; }
+      .find-box input {
+        background: #3c3c3c; color: #ffffff; border: 1px solid #555;
+        border-radius: 3px; padding: 4px 8px; font-size: 13px; width: 190px; outline: none;
+      }
+      .find-box input:focus { border-color: #007acc; }
+      .find-count { font-size: 12px; color: #cccccc; min-width: 48px; text-align: center; }
+      .find-box button {
+        background: #333333; color: #cccccc; border: 1px solid #454545;
+        padding: 3px 7px; font-size: 12px; border-radius: 3px; cursor: pointer;
+      }
+      .find-box button:hover { background: #4a4a4a; color: #ffffff; }
     </style>
 
   </head>
@@ -133,7 +155,7 @@
         <div>
           <strong>코드 에디터</strong>
           <span style="font-size:12px; color:#aaa;">
-            (Alt+O 열기 / Alt+S 백업 / Alt+W 최종확정 / Alt+F 줄맞춤 / Alt+R 실행 | Alt+1~7 레벨, Alt+[/] 단계조절, Alt+0 전체)
+            (Alt+O 열기 / Alt+S 백업 / Alt+W 최종확정 / Alt+D DOCX저장 / Alt+F 찾기 / Alt+R 실행 | Alt+1~7 레벨, Alt+[/] 단계조절, Alt+0 전체)
           </span>
         </div>
         <button class="toggle-header-btn" id="toggleMenuBtn" onclick="toggleHeaderMenu()" title="메뉴 버튼 숨기기/보이기 (단축키: Alt+H)">▲ 숨기기</button>
@@ -144,8 +166,9 @@
           <span class="file-name-badge" id="currentFileName" title="현재 작업 중인 파일">새 파일</span>
           <button class="warn" onclick="saveIncrementalBackup()" title="원래이름01, 02... 형태로 자동 백업 저장 (단축키: Alt+S)">💾 백업저장</button>
           <button class="danger" onclick="finalizeAndCleanBackups()" title="원래 파일로 최종 덮어쓰고 백업 파일 모두 삭제 (단축키: Alt+W)">✅ 최종확정</button>
+          <button class="docx-btn" onclick="saveAsPlainDocx()" title="서식 없이 순수 텍스트만 DOCX 파일로 저장 (단축키: Alt+D)">📄 DOCX 저장</button>
         </div>
-        <button class="secondary" onclick="formatCode()" title="HTML/CSS/JS 코드 전체 들여쓰기 정렬 (단축키: Alt+F)">줄맞춤</button>
+        <button class="secondary" onclick="formatCode()" title="HTML/CSS/JS 코드 전체 들여쓰기 정렬">줄맞춤</button>
         <div class="level-control" title="계층(깊이)별 접기/펼치기 (단축키: Alt+1~7)">
           <button onclick="changeFoldLevel(-1)" title="한 단계 더 접기 (단축키: Alt+[)">－</button>
           <span class="level-display" id="levelDisplay">전체</span>
@@ -155,10 +178,17 @@
         <button onclick="openPreview()" title="HTML 코드를 새 브라우저 탭에서 실행하여 확인 (단축키: Alt+R)">새 창으로 결과 보기 ▶</button>
       </div>
     </header>
+    <div class="find-box" id="findBox">
+      <input type="text" id="findInput" placeholder="찾을 내용 (Enter / Esc)" autocomplete="off">
+      <span class="find-count" id="findCount">0/0</span>
+      <button onclick="findStep(-1)" title="이전 찾기 (Shift+Enter)">▲</button>
+      <button onclick="findStep(1)" title="다음 찾기 (Enter)">▼</button>
+      <button onclick="closeFindBox()" title="닫기 (Esc)">✕</button>
+    </div>
     <div class="editor-container">
       <div class="gutter" id="gutter"></div>
       <div class="code-wrapper">
-        <div class="backdrop" id="backdrop"></div>
+        <div class="backdrop" id="backdrop" aria-hidden="true"></div>
         <textarea id="editor" spellcheck="false"><!DOCTYPE html>
           <html>
             <head>
@@ -412,8 +442,8 @@
 
         // 타이핑 시 즉시 실행 대신 프레임 단위로 예약 실행
         editor.addEventListener('input', scheduleUpdateUI);
-
         editor.addEventListener('scroll', syncScroll);
+        document.addEventListener('selectionchange', syncScroll);
         function openPreview() {
           let codeToRun = editor.value;
           let restored = true;
@@ -542,7 +572,7 @@
           applyFoldByLevel(nextLevel);
         }
 
-                function toggleHeaderMenu() {
+        function toggleHeaderMenu() {
           const btnGroup = document.getElementById('headerBtnGroup');
           const toggleBtn = document.getElementById('toggleMenuBtn');
           const isHidden = btnGroup.classList.toggle('hidden');
@@ -575,9 +605,12 @@
             } else if (e.code === 'KeyW') {
               e.preventDefault();
               finalizeAndCleanBackups();
+            } else if (e.code === 'KeyD') {
+              e.preventDefault();
+              saveAsPlainDocx();
             } else if (e.code === 'KeyF') {
               e.preventDefault();
-              formatCode();
+              openFindBox();
             } else if (e.code === 'KeyR') {
               e.preventDefault();
               openPreview();
@@ -751,11 +784,241 @@
             : '삭제할 백업 파일이 없었습니다.')
             );
           } catch (err) {
+
             alert('최종 확정 중 오류 발생: ' + err.message);
           }
         }
 
+        // --- 순수 텍스트 기반 .docx 생성 및 저장 (외부 라이브러리 없음) ---
+        function escapeXmlText(str) {
+          return str
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&apos;')
+          .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
+        }
+
+        function buildPlainDocxBlob(plainText) {
+          const encoder = new TextEncoder();
+          const lines = plainText.replace(/\r\n/g, '\n').split('\n');
+          const paragraphsXml = lines.map(line => {
+            if (line === '') return '<w:p/>';
+            return `<w:p><w:r><w:t xml:space="preserve">${escapeXmlText(line)}</w:t></w:r></w:p>`;
+          }).join('');
+
+          const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+          <Types xmlns="http://openxmlformats.org">
+            <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+            <Default Extension="xml" ContentType="application/xml"/>
+            <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+          </Types>`;
+          const relsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+          <Relationships xmlns="http://openxmlformats.org">
+            <Relationship Id="rId1" Type="http://openxmlformats.org" Target="word/document.xml"/>
+          </Relationships>`;
+          const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+          <w:document xmlns:w="http://openxmlformats.org">
+            <w:body>${paragraphsXml}</w:body>
+          </w:document>`;
+
+          const files = [
+          { name: '[Content_Types].xml', data: encoder.encode(contentTypesXml) },
+          { name: '_rels/.rels', data: encoder.encode(relsXml) },
+          { name: 'word/document.xml', data: encoder.encode(documentXml) }
+          ];
+
+          const crcTable = new Uint32Array(256);
+          for (let i = 0; i < 256; i++) {
+            let c = i;
+            for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+            crcTable[i] = c;
+          }
+          function crc32(buf) {
+            let crc = 0xFFFFFFFF;
+            for (let i = 0; i < buf.length; i++) crc = crcTable[(crc ^ buf[i]) & 0xFF] ^ (crc >>> 8);
+            return (crc ^ 0xFFFFFFFF) >>> 0;
+          }
+
+          const localParts = [];
+          const centralParts = [];
+          let offset = 0;
+
+          for (const file of files) {
+            const nameBytes = encoder.encode(file.name);
+            const dataBytes = file.data;
+            const crc = crc32(dataBytes);
+            const size = dataBytes.length;
+
+            const localHeader = new Uint8Array(30 + nameBytes.length);
+            const lv = new DataView(localHeader.buffer);
+            lv.setUint32(0, 0x04034b50, true);
+            lv.setUint16(4, 20, true);
+            lv.setUint16(8, 0, true);
+            lv.setUint32(14, crc, true);
+            lv.setUint32(18, size, true);
+            lv.setUint32(22, size, true);
+            lv.setUint16(26, nameBytes.length, true);
+            localHeader.set(nameBytes, 30);
+
+            localParts.push(localHeader, dataBytes);
+
+            const centralHeader = new Uint8Array(46 + nameBytes.length);
+            const cv = new DataView(centralHeader.buffer);
+            cv.setUint32(0, 0x02014b50, true);
+            cv.setUint16(4, 20, true);
+            cv.setUint16(6, 20, true);
+            cv.setUint16(10, 0, true);
+            cv.setUint32(16, crc, true);
+            cv.setUint32(20, size, true);
+            cv.setUint32(24, size, true);
+            cv.setUint16(28, nameBytes.length, true);
+            cv.setUint32(42, offset, true);
+            centralHeader.set(nameBytes, 46);
+
+            centralParts.push(centralHeader);
+            offset += localHeader.length + size;
+          }
+
+          const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0);
+          const eocd = new Uint8Array(22);
+          const ev = new DataView(eocd.buffer);
+          ev.setUint32(0, 0x06054b50, true);
+          ev.setUint16(8, files.length, true);
+          ev.setUint16(10, files.length, true);
+          ev.setUint32(12, centralSize, true);
+          ev.setUint32(16, offset, true);
+
+          return new Blob([...localParts, ...centralParts, eocd], {
+            type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+          });
+        }
+
+        async function saveAsPlainDocx() {
+          const cleanText = getCleanCode();
+          const blob = buildPlainDocxBlob(cleanText);
+          const docxFileName = (baseFileName || '문서') + '.docx';
+
+          if (dirHandle) {
+            try {
+              const fileHandle = await dirHandle.getFileHandle(docxFileName, { create: true });
+              const writable = await fileHandle.createWritable();
+              await writable.write(blob);
+              await writable.close();
+              alert(`📄 DOCX 저장 완료: ${docxFileName}`);
+              return;
+            } catch (err) {
+              if (err.name === 'AbortError') return;
+            }
+          }
+
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = docxFileName;
+          document.body.appendChild(a);
+          a.click();
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        }
+
+        // --- 자체 검색창 기능 (Alt+F) ---
+        const findBox = document.getElementById('findBox');
+        const findInput = document.getElementById('findInput');
+        const findCount = document.getElementById('findCount');
+        let findMatches = [];
+        let currentMatchIdx = -1;
+
+        function openFindBox() {
+          findBox.classList.add('open');
+          const selectedText = editor.value.substring(editor.selectionStart, editor.selectionEnd);
+          if (selectedText && !selectedText.includes('\n')) {
+            findInput.value = selectedText;
+          }
+          findInput.focus();
+          findInput.select();
+          performSearch(false);
+        }
+
+        function closeFindBox() {
+          findBox.classList.remove('open');
+          editor.focus();
+        }
+
+        function performSearch(moveSelection = true) {
+          const query = findInput.value;
+          findMatches = [];
+          currentMatchIdx = -1;
+
+          if (!query) {
+            findCount.textContent = '0/0';
+            return;
+          }
+
+          const text = editor.value.toLowerCase();
+          const target = query.toLowerCase();
+          let pos = text.indexOf(target);
+          while (pos !== -1) {
+            findMatches.push(pos);
+            pos = text.indexOf(target, pos + target.length);
+          }
+
+          if (findMatches.length === 0) {
+            findCount.textContent = '0/0';
+            return;
+          }
+
+          // 현재 커서 위치 기준 가장 가까운 항목 선택
+          const cursor = editor.selectionStart;
+          currentMatchIdx = findMatches.findIndex(idx => idx >= cursor);
+          if (currentMatchIdx === -1) currentMatchIdx = 0;
+
+          findCount.textContent = `${currentMatchIdx + 1}/${findMatches.length}`;
+          if (moveSelection) selectMatch(currentMatchIdx);
+        }
+
+        function findStep(delta) {
+          if (findMatches.length === 0) {
+            performSearch(true);
+            return;
+          }
+          currentMatchIdx = (currentMatchIdx + delta + findMatches.length) % findMatches.length;
+          findCount.textContent = `${currentMatchIdx + 1}/${findMatches.length}`;
+          selectMatch(currentMatchIdx);
+        }
+
+        function selectMatch(idx) {
+          const start = findMatches[idx];
+          const end = start + findInput.value.length;
+          const linesBefore = editor.value.substring(0, start).split('\n');
+          const targetLine = linesBefore.length - 1;
+
+          // 해당 줄이 화면 중앙에 오도록 스크롤 이동 및 동기화
+          const lineHeight = 24;
+          editor.scrollTop = Math.max(0, targetLine * lineHeight - editor.clientHeight / 2);
+          syncScroll();
+
+          editor.focus();
+          editor.setSelectionRange(start, end);
+          // 포커스를 검색창에 유지해 Enter 연타로 계속 다음 검색 가능하게 함
+          setTimeout(() => findInput.focus(), 0);
+        }
+
+        findInput.addEventListener('input', () => performSearch(true));
+        findInput.addEventListener('keydown', function(e) {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            findStep(e.shiftKey ? -1 : 1);
+          } else if (e.key === 'Escape') {
+            e.preventDefault();
+            closeFindBox();
+          }
+        });
+
         scheduleUpdateUI();
       </script>
+
+
     </body>
   </html>
