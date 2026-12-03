@@ -44,7 +44,7 @@
       }
       .file-name-badge {
         font-size: 13px; color: #ce9178; font-weight: bold;
-        max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+        max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
         padding: 0 6px;
       }
       button.warn { background: #d97706; }
@@ -126,6 +126,15 @@
         transparent 1px,
         transparent 2ch
         );
+      }
+      /* 자체 플로팅 검색창 (Alt+F) */
+      .find-hl {
+        background-color: rgba(234, 92, 0, 0.45);
+        border-radius: 2px;
+      }
+      .find-hl.active {
+        background-color: rgba(255, 215, 0, 0.55);
+        outline: 1px solid #ffd700;
       }
       /* 자체 플로팅 검색창 (Alt+F) */
       .find-box {
@@ -227,70 +236,69 @@
         const RE_ATTR = /\s([a-zA-Z0-9\-:]+)=/g;
         const RE_TAG = /(&lt;\/?)([a-zA-Z0-9\-]+)/g;
 
-        function highlightSyntax(rawLine) {
+        function highlightSyntax(rawLine, lineIdx = -1) {
           const leadingMatch = rawLine.match(RE_LEADING);
           const leadingSpaces = leadingMatch[1];
           const codePart = leadingMatch[2];
-          // 공백이 2칸 이상일 때만 줄당 딱 1개의 span 생성 (속도 저하 없이 들여쓰기 영역만 세로선 표시)
           const indentHtml = leadingSpaces.length >= 2
           ? '<span class="indent-guide">' + leadingSpaces + '</span>'
           : leadingSpaces;
-
           let escaped = codePart
           .replace(/&/g, '&amp;')
           .replace(/</g, '&lt;')
           .replace(/>/g, '&gt;');
-
-          // 1. 접기 배지 보호
           const badges = [];
           escaped = escaped.replace(RE_BADGE, function(match) {
             badges.push('<span class="fold-badge">' + match + '</span>');
             return '___BADGE_' + (badges.length - 1) + '___';
           });
-
-          // 2. 주석 처리
           if (RE_HTML_COM.test(escaped) || RE_LINE_COM.test(escaped)) {
             escaped = '<span class="hl-com">' + escaped + '</span>';
-          }
-          // 3. 일반 코드 (문자열 보호 -> 속성 색상 -> 태그 색상)
-          else {
+          } else {
             const strings = [];
             escaped = escaped.replace(RE_STR, function(match) {
               strings.push('<span class="hl-str">' + match + '</span>');
               return '___STR_' + (strings.length - 1) + '___';
             });
-
             escaped = escaped.replace(RE_ATTR, ' <span class="hl-attr">$1</span>=');
             escaped = escaped.replace(RE_TAG, '$1<span class="hl-tag">$2</span>');
-
             escaped = escaped.replace(/___STR_(\d+)___/g, function(_, idx) {
               return strings[idx];
             });
           }
-
-          // 4. 접기 배지 복원
           escaped = escaped.replace(/___BADGE_(\d+)___/g, function(_, idx) {
             return badges[idx];
           });
 
-          return indentHtml + escaped;
+          let fullHtml = indentHtml + escaped;
+
+          if (typeof findBox !== 'undefined' && findBox.classList.contains('open') && findInput.value) {
+            const q = findInput.value;
+            const escQ = q.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+            const safeQ = escQ.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const activeMatch = findMatches[currentMatchIdx];
+            const isTargetLine = activeMatch && activeMatch.line === lineIdx;
+            let colCounter = 0;
+
+            fullHtml = fullHtml.replace(/(<[^>]+>)|([^<]+)/g, function(m, tag, text) {
+              if (tag) return tag;
+              return text.replace(new RegExp(safeQ, 'gi'), function(matchedText) {
+                const startCol = colCounter;
+                colCounter += matchedText.length;
+                const isCurrent = isTargetLine && (activeMatch.col === startCol || Math.abs(activeMatch.col - startCol) <= 2);
+                return `<span class="find-hl${isCurrent ? ' active' : ''}">${matchedText}</span>`;
+              });
+            });
+          }
+          return fullHtml;
         }
-
-
-
-
         let prevLineCount = -1;
-
         function updateUI(forceGutter = false) {
           const lines = editor.value.split('\n');
           const totalLines = lines.length;
-
-          // 1. 현재 화면에 보이는 줄 범위 계산 (줄 높이 24px 기준, 위아래 여유분 30줄)
           const lineHeight = 24;
           const visibleStart = Math.max(0, Math.floor(editor.scrollTop / lineHeight) - 30);
           const visibleEnd = Math.min(totalLines, Math.ceil((editor.scrollTop + editor.clientHeight) / lineHeight) + 30);
-
-          // 2. 줄 개수가 변했거나 접기/펼치기 시에만 줄 번호(gutter) 재생성
           if (forceGutter || totalLines !== prevLineCount) {
             let gutterHtml = '';
             for (let i = 0; i < totalLines; i++) {
@@ -312,17 +320,14 @@
             gutter.innerHTML = gutterHtml;
             prevLineCount = totalLines;
           }
-
-          // 3. 화면에 보이는 범위만 문법 강조 적용 (나머지는 가벼운 이스케이프만 수행)
           const backdropLines = new Array(totalLines);
           for (let i = 0; i < totalLines; i++) {
             if (i >= visibleStart && i <= visibleEnd) {
-              backdropLines[i] = highlightSyntax(lines[i]);
+              backdropLines[i] = highlightSyntax(lines[i], i);
             } else {
               backdropLines[i] = lines[i].replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
             }
           }
-
           backdrop.innerHTML = backdropLines.join('\n') + '\n';
           syncScroll();
         }
@@ -698,14 +703,20 @@
           }
         }
 
+        function updateFileNameBadge(suffix = '') {
+          const folderPrefix = dirHandle ? `${dirHandle.name}/` : '';
+          const displayText = `${folderPrefix}${baseFileName}${fileExt}${suffix}`;
+          const badge = document.getElementById('currentFileName');
+          badge.textContent = displayText;
+          badge.title = displayText;
+        }
         function setTargetFileName(fullName) {
           const dotIdx = fullName.lastIndexOf('.');
           const nameWithoutExt = dotIdx !== -1 ? fullName.substring(0, dotIdx) : fullName;
           fileExt = dotIdx !== -1 ? fullName.substring(dotIdx) : '.html';
           baseFileName = nameWithoutExt.replace(/\d+$/, '') || nameWithoutExt;
-          document.getElementById('currentFileName').textContent = baseFileName + fileExt;
+          updateFileNameBadge();
         }
-
         async function saveIncrementalBackup() {
           try {
             if (!dirHandle) {
@@ -716,10 +727,8 @@
               if (!inputName) return;
               setTargetFileName(inputName);
             }
-
             let maxNum = 0;
             const regex = new RegExp('^' + baseFileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(\\d+)' + fileExt + '$', 'i');
-
             for await (const entry of dirHandle.values()) {
               if (entry.kind === 'file') {
                 const match = entry.name.match(regex);
@@ -729,54 +738,46 @@
                 }
               }
             }
-
             const nextNumStr = String(maxNum + 1).padStart(2, '0');
             const backupFileName = `${baseFileName}${nextNumStr}${fileExt}`;
-
             const fileHandle = await dirHandle.getFileHandle(backupFileName, { create: true });
             const writable = await fileHandle.createWritable();
             await writable.write(getCleanCode());
             await writable.close();
-
-            document.getElementById('currentFileName').textContent = `${baseFileName}${fileExt} (백업: ${nextNumStr})`;
-            alert(`백업 저장 완료: ${backupFileName}`);
+            updateFileNameBadge(` (백업: ${nextNumStr})`);
+            alert(`백업 저장 완료: ${dirHandle.name}/${backupFileName}`);
           } catch (err) {
             if (err.name !== 'AbortError') {
               alert('백업 저장 실패: ' + err.message);
             }
           }
         }
-
         async function finalizeAndCleanBackups() {
           if (!dirHandle || !baseFileName) {
             alert('먼저 [📂 열기] 또는 [💾 백업저장]으로 작업 폴더와 파일 이름을 지정해주세요.');
             return;
           }
-
           const originalFullName = `${baseFileName}${fileExt}`;
           const ok = confirm(
-          `현재 코드를 [${originalFullName}]에 최종 저장하고,\n` +
+          `현재 코드를 [${dirHandle.name}/${originalFullName}]에 최종 저장하고,\n` +
           `폴더 내의 모든 백업 파일(${baseFileName}01${fileExt}, 02...)을 삭제할까요?`
           );
           if (!ok) return;
-
           try {
             const origHandle = await dirHandle.getFileHandle(originalFullName, { create: true });
             const writable = await origHandle.createWritable();
             await writable.write(getCleanCode());
             await writable.close();
-
             const regex = new RegExp('^' + baseFileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\d+' + fileExt + '$', 'i');
             const deletedFiles = [];
-
             for await (const entry of dirHandle.values()) {
               if (entry.kind === 'file' && regex.test(entry.name)) {
                 await dirHandle.removeEntry(entry.name);
                 deletedFiles.push(entry.name);
               }
             }
+            updateFileNameBadge();
 
-            document.getElementById('currentFileName').textContent = originalFullName;
             alert(
             `✅ [${originalFullName}] 최종 저장 완료!\n` +
             (deletedFiles.length > 0
@@ -807,21 +808,23 @@
             if (line === '') return '<w:p/>';
             return `<w:p><w:r><w:t xml:space="preserve">${escapeXmlText(line)}</w:t></w:r></w:p>`;
           }).join('');
+          const nsBase = 'http://' + 'schemas.' + 'openxmlformats.org';
 
           const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-          <Types xmlns="http://openxmlformats.org">
+          <Types xmlns="${nsBase}/package/2006/content-types">
             <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
             <Default Extension="xml" ContentType="application/xml"/>
             <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
           </Types>`;
           const relsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-          <Relationships xmlns="http://openxmlformats.org">
-            <Relationship Id="rId1" Type="http://openxmlformats.org" Target="word/document.xml"/>
+          <Relationships xmlns="${nsBase}/package/2006/relationships">
+            <Relationship Id="rId1" Type="${nsBase}/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
           </Relationships>`;
           const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-          <w:document xmlns:w="http://openxmlformats.org">
+          <w:document xmlns:w="${nsBase}/wordprocessingml/2006/main">
             <w:body>${paragraphsXml}</w:body>
           </w:document>`;
+
 
           const files = [
           { name: '[Content_Types].xml', data: encoder.encode(contentTypesXml) },
@@ -943,41 +946,56 @@
 
         function closeFindBox() {
           findBox.classList.remove('open');
+          updateUI();
           editor.focus();
+          if (currentMatchIdx >= 0 && findMatches[currentMatchIdx]) {
+            const m = findMatches[currentMatchIdx];
+            editor.setSelectionRange(m.start, m.end);
+          }
         }
-
         function performSearch(moveSelection = true) {
           const query = findInput.value;
           findMatches = [];
           currentMatchIdx = -1;
-
           if (!query) {
             findCount.textContent = '0/0';
+            updateUI();
             return;
           }
-
-          const text = editor.value.toLowerCase();
+          const lines = editor.value.split('\n');
           const target = query.toLowerCase();
-          let pos = text.indexOf(target);
-          while (pos !== -1) {
-            findMatches.push(pos);
-            pos = text.indexOf(target, pos + target.length);
+          let charOffset = 0;
+
+          for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
+            const lowerLine = lines[lineIdx].toLowerCase();
+            let col = lowerLine.indexOf(target);
+            while (col !== -1) {
+              findMatches.push({
+                start: charOffset + col,
+                end: charOffset + col + query.length,
+                line: lineIdx,
+                col: col
+              });
+              col = lowerLine.indexOf(target, col + target.length);
+            }
+            charOffset += lines[lineIdx].length + 1;
           }
 
           if (findMatches.length === 0) {
             findCount.textContent = '0/0';
+            updateUI();
             return;
           }
-
-          // 현재 커서 위치 기준 가장 가까운 항목 선택
           const cursor = editor.selectionStart;
-          currentMatchIdx = findMatches.findIndex(idx => idx >= cursor);
+          currentMatchIdx = findMatches.findIndex(m => m.start >= cursor);
           if (currentMatchIdx === -1) currentMatchIdx = 0;
-
           findCount.textContent = `${currentMatchIdx + 1}/${findMatches.length}`;
-          if (moveSelection) selectMatch(currentMatchIdx);
+          if (moveSelection) {
+            selectMatch(currentMatchIdx);
+          } else {
+            updateUI();
+          }
         }
-
         function findStep(delta) {
           if (findMatches.length === 0) {
             performSearch(true);
@@ -987,23 +1005,15 @@
           findCount.textContent = `${currentMatchIdx + 1}/${findMatches.length}`;
           selectMatch(currentMatchIdx);
         }
-
         function selectMatch(idx) {
-          const start = findMatches[idx];
-          const end = start + findInput.value.length;
-          const linesBefore = editor.value.substring(0, start).split('\n');
-          const targetLine = linesBefore.length - 1;
-
-          // 해당 줄이 화면 중앙에 오도록 스크롤 이동 및 동기화
+          const match = findMatches[idx];
           const lineHeight = 24;
-          editor.scrollTop = Math.max(0, targetLine * lineHeight - editor.clientHeight / 2);
+          editor.scrollTop = Math.max(0, match.line * lineHeight - editor.clientHeight / 2);
+          editor.setSelectionRange(match.start, match.end);
+          updateUI();
           syncScroll();
-
-          editor.focus();
-          editor.setSelectionRange(start, end);
-          // 포커스를 검색창에 유지해 Enter 연타로 계속 다음 검색 가능하게 함
-          setTimeout(() => findInput.focus(), 0);
         }
+
 
         findInput.addEventListener('input', () => performSearch(true));
         findInput.addEventListener('keydown', function(e) {
