@@ -35,8 +35,7 @@
       button:hover { background: #45a049; }
       button.secondary { background: #007acc; }
       button.secondary:hover { background: #0062a3; }
-      button.docx-btn { background: #2b579a; }
-      button.docx-btn:hover { background: #1e3f72; }
+
       /* 파일 관리 버튼 및 파일명 표시 스타일 추가 */
       .file-controls {
         display: flex; align-items: center; gap: 6px;
@@ -161,10 +160,10 @@
   <body>
     <header>
       <div style="display: flex; align-items: center; gap: 12px; width: 100%;">
-        <div>
+                <div>
           <strong>코드 에디터</strong>
           <span style="font-size:12px; color:#aaa;">
-            (Alt+O 열기 / Alt+S 백업 / Alt+W 최종확정 / Alt+D DOCX저장 / Alt+F 찾기 / Alt+R 실행 | Alt+1~7 레벨, Alt+[/] 단계조절, Alt+0 전체)
+            (Alt+O 열기 / Alt+S 백업(+DOCX) / Alt+W 최종확정(+DOCX) / Alt+F 찾기 / Alt+R 실행 | Alt+1~7 레벨, Alt+[/] 단계조절, Alt+0 전체)
           </span>
         </div>
         <button class="toggle-header-btn" id="toggleMenuBtn" onclick="toggleHeaderMenu()" title="메뉴 버튼 숨기기/보이기 (단축키: Alt+H)">▲ 숨기기</button>
@@ -173,10 +172,10 @@
         <div class="file-controls">
           <button class="secondary" onclick="openFileFromFolder()" title="작업 폴더를 선택하고 파일 불러오기 (단축키: Alt+O)">📂 열기</button>
           <span class="file-name-badge" id="currentFileName" title="현재 작업 중인 파일">새 파일</span>
-          <button class="warn" onclick="saveIncrementalBackup()" title="원래이름01, 02... 형태로 자동 백업 저장 (단축키: Alt+S)">💾 백업저장</button>
-          <button class="danger" onclick="finalizeAndCleanBackups()" title="원래 파일로 최종 덮어쓰고 백업 파일 모두 삭제 (단축키: Alt+W)">✅ 최종확정</button>
-          <button class="docx-btn" onclick="saveAsPlainDocx()" title="서식 없이 순수 텍스트만 DOCX 파일로 저장 (단축키: Alt+D)">📄 DOCX 저장</button>
+          <button class="warn" onclick="saveIncrementalBackup()" title="원래이름01, 02... 형태로 원본 및 DOCX 동시 백업 저장 (단축키: Alt+S)">💾 백업저장</button>
+          <button class="danger" onclick="finalizeAndCleanBackups()" title="원래 파일 및 DOCX 최종 덮어쓰고 모든 백업 파일 삭제 (단축키: Alt+W)">✅ 최종확정</button>
         </div>
+
         <button class="secondary" onclick="formatCode()" title="HTML/CSS/JS 코드 전체 들여쓰기 정렬">줄맞춤</button>
         <div class="level-control" title="계층(깊이)별 접기/펼치기 (단축키: Alt+1~7)">
           <button onclick="changeFoldLevel(-1)" title="한 단계 더 접기 (단축키: Alt+[)">－</button>
@@ -610,10 +609,8 @@
             } else if (e.code === 'KeyW') {
               e.preventDefault();
               finalizeAndCleanBackups();
-            } else if (e.code === 'KeyD') {
-              e.preventDefault();
-              saveAsPlainDocx();
             } else if (e.code === 'KeyF') {
+
               e.preventDefault();
               openFindBox();
             } else if (e.code === 'KeyR') {
@@ -727,8 +724,10 @@
               if (!inputName) return;
               setTargetFileName(inputName);
             }
+            const escapedBase = baseFileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const escapedExt = fileExt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const regex = new RegExp(`^${escapedBase}(\\d+)(?:${escapedExt}|\\.docx)$`, 'i');
             let maxNum = 0;
-            const regex = new RegExp('^' + baseFileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '(\\d+)' + fileExt + '$', 'i');
             for await (const entry of dirHandle.values()) {
               if (entry.kind === 'file') {
                 const match = entry.name.match(regex);
@@ -739,13 +738,25 @@
               }
             }
             const nextNumStr = String(maxNum + 1).padStart(2, '0');
+            const cleanCode = getCleanCode();
+
+            // 1. 원본 확장자 백업 저장
             const backupFileName = `${baseFileName}${nextNumStr}${fileExt}`;
             const fileHandle = await dirHandle.getFileHandle(backupFileName, { create: true });
             const writable = await fileHandle.createWritable();
-            await writable.write(getCleanCode());
+            await writable.write(cleanCode);
             await writable.close();
+
+            // 2. DOCX 백업 동시 저장
+            const backupDocxName = `${baseFileName}${nextNumStr}.docx`;
+            const docxBlob = buildPlainDocxBlob(cleanCode);
+            const docxHandle = await dirHandle.getFileHandle(backupDocxName, { create: true });
+            const docxWritable = await docxHandle.createWritable();
+            await docxWritable.write(docxBlob);
+            await docxWritable.close();
+
             updateFileNameBadge(` (백업: ${nextNumStr})`);
-            alert(`백업 저장 완료: ${dirHandle.name}/${backupFileName}`);
+            alert(`백업 저장 완료:\n- ${dirHandle.name}/${backupFileName}\n- ${dirHandle.name}/${backupDocxName}`);
           } catch (err) {
             if (err.name !== 'AbortError') {
               alert('백업 저장 실패: ' + err.message);
@@ -758,17 +769,32 @@
             return;
           }
           const originalFullName = `${baseFileName}${fileExt}`;
+          const originalDocxName = `${baseFileName}.docx`;
           const ok = confirm(
-          `현재 코드를 [${dirHandle.name}/${originalFullName}]에 최종 저장하고,\n` +
-          `폴더 내의 모든 백업 파일(${baseFileName}01${fileExt}, 02...)을 삭제할까요?`
+            `현재 코드를 [${dirHandle.name}/${originalFullName}] 및 [${originalDocxName}]에 최종 저장하고,\n` +
+            `폴더 내의 모든 백업 파일(${baseFileName}01${fileExt}, 01.docx...)을 삭제할까요?`
           );
           if (!ok) return;
           try {
+            const cleanCode = getCleanCode();
+
+            // 1. 원래 파일 최종 저장
             const origHandle = await dirHandle.getFileHandle(originalFullName, { create: true });
             const writable = await origHandle.createWritable();
-            await writable.write(getCleanCode());
+            await writable.write(cleanCode);
             await writable.close();
-            const regex = new RegExp('^' + baseFileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\d+' + fileExt + '$', 'i');
+
+            // 2. 원래 DOCX 파일 최종 저장
+            const docxBlob = buildPlainDocxBlob(cleanCode);
+            const origDocxHandle = await dirHandle.getFileHandle(originalDocxName, { create: true });
+            const docxWritable = await origDocxHandle.createWritable();
+            await docxWritable.write(docxBlob);
+            await docxWritable.close();
+
+            // 3. 원본 확장자 및 .docx 백업 파일 일괄 삭제
+            const escapedBase = baseFileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const escapedExt = fileExt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const regex = new RegExp(`^${escapedBase}\\d+(?:${escapedExt}|\\.docx)$`, 'i');
             const deletedFiles = [];
             for await (const entry of dirHandle.values()) {
               if (entry.kind === 'file' && regex.test(entry.name)) {
@@ -777,18 +803,17 @@
               }
             }
             updateFileNameBadge();
-
             alert(
-            `✅ [${originalFullName}] 최종 저장 완료!\n` +
-            (deletedFiles.length > 0
-            ? `🗑️ 삭제된 백업 파일 (${deletedFiles.length}개): ${deletedFiles.join(', ')}`
-            : '삭제할 백업 파일이 없었습니다.')
+              `✅ [${originalFullName}] 및 [${originalDocxName}] 최종 저장 완료!\n` +
+              (deletedFiles.length > 0
+                ? `🗑️ 삭제된 백업 파일 (${deletedFiles.length}개): ${deletedFiles.join(', ')}`
+                : '삭제할 백업 파일이 없었습니다.')
             );
           } catch (err) {
-
             alert('최종 확정 중 오류 발생: ' + err.message);
           }
         }
+
 
         // --- 순수 텍스트 기반 .docx 생성 및 저장 (외부 라이브러리 없음) ---
         function escapeXmlText(str) {
@@ -893,40 +918,13 @@
           ev.setUint32(12, centralSize, true);
           ev.setUint32(16, offset, true);
 
-          return new Blob([...localParts, ...centralParts, eocd], {
+          
+                    return new Blob([...localParts, ...centralParts, eocd], {
             type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
           });
         }
-
-        async function saveAsPlainDocx() {
-          const cleanText = getCleanCode();
-          const blob = buildPlainDocxBlob(cleanText);
-          const docxFileName = (baseFileName || '문서') + '.docx';
-
-          if (dirHandle) {
-            try {
-              const fileHandle = await dirHandle.getFileHandle(docxFileName, { create: true });
-              const writable = await fileHandle.createWritable();
-              await writable.write(blob);
-              await writable.close();
-              alert(`📄 DOCX 저장 완료: ${docxFileName}`);
-              return;
-            } catch (err) {
-              if (err.name === 'AbortError') return;
-            }
-          }
-
-          const url = URL.createObjectURL(blob);
-          const a = document.createElement('a');
-          a.href = url;
-          a.download = docxFileName;
-          document.body.appendChild(a);
-          a.click();
-          document.body.removeChild(a);
-          URL.revokeObjectURL(url);
-        }
-
         // --- 자체 검색창 기능 (Alt+F) ---
+
         const findBox = document.getElementById('findBox');
         const findInput = document.getElementById('findInput');
         const findCount = document.getElementById('findCount');
