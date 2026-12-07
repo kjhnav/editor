@@ -160,11 +160,12 @@
   <body>
     <header>
       <div style="display: flex; align-items: center; gap: 12px; width: 100%;">
-                <div>
+        <div>
           <strong>코드 에디터</strong>
           <span style="font-size:12px; color:#aaa;">
-            (Alt+O 열기 / Alt+S 백업(+DOCX) / Alt+W 최종확정(+DOCX) / Alt+F 찾기 / Alt+R 실행 | Alt+1~7 레벨, Alt+[/] 단계조절, Alt+0 전체)
+            (Alt+O 열기 / Alt+S 백업 / Alt+W 최종확정 / Alt+F 찾기 / Alt+R 실행 | Alt+1~7 레벨, Alt+[/] 단계조절, Alt+0 전체)
           </span>
+
         </div>
         <button class="toggle-header-btn" id="toggleMenuBtn" onclick="toggleHeaderMenu()" title="메뉴 버튼 숨기기/보이기 (단축키: Alt+H)">▲ 숨기기</button>
       </div>
@@ -172,8 +173,9 @@
         <div class="file-controls">
           <button class="secondary" onclick="openFileFromFolder()" title="작업 폴더를 선택하고 파일 불러오기 (단축키: Alt+O)">📂 열기</button>
           <span class="file-name-badge" id="currentFileName" title="현재 작업 중인 파일">새 파일</span>
-          <button class="warn" onclick="saveIncrementalBackup()" title="원래이름01, 02... 형태로 원본 및 DOCX 동시 백업 저장 (단축키: Alt+S)">💾 백업저장</button>
-          <button class="danger" onclick="finalizeAndCleanBackups()" title="원래 파일 및 DOCX 최종 덮어쓰고 모든 백업 파일 삭제 (단축키: Alt+W)">✅ 최종확정</button>
+          <button class="warn" onclick="saveIncrementalBackup()" title="원래이름01, 02... 형태로 백업 저장 (단축키: Alt+S)">💾 백업저장</button>
+          <button class="danger" onclick="finalizeAndCleanBackups()" title="원래 파일에 최종 덮어쓰고 모든 백업 파일 삭제 (단축키: Alt+W)">✅ 최종확정</button>
+
         </div>
 
         <button class="secondary" onclick="formatCode()" title="HTML/CSS/JS 코드 전체 들여쓰기 정렬">줄맞춤</button>
@@ -479,26 +481,37 @@
           const rawLines = editor.value.split('\n');
           let indentLevel = 0;
           const formattedLines = [];
+
           for (let i = 0; i < rawLines.length; i++) {
             const line = rawLines[i].trim();
-            if (!line) {
-              formattedLines.push('');
-              continue;
-            }
+
+            // 비어있는 행(공백만 있는 행 포함)은 모두 건너뜀
+            if (!line) continue;
+
             if (line.startsWith('</') || line.startsWith('}')) {
               indentLevel = Math.max(0, indentLevel - 1);
             }
+
             formattedLines.push('  '.repeat(indentLevel) + line);
-            const isOpeningTag = line.startsWith('<') && !line.startsWith('</') && !line.startsWith('<!') && !line.endsWith('/>') && !line.includes('</');
+
+            const isOpeningTag =
+            line.startsWith('<') &&
+            !line.startsWith('</') &&
+            !line.startsWith('<!') &&
+            !line.endsWith('/>') &&
+            !line.includes('</');
             const isSelfClosing = /^<(br|hr|img|input|meta|link)\b/i.test(line);
 
             if ((isOpeningTag && !isSelfClosing) || line.endsWith('{')) {
               indentLevel++;
             }
           }
+
           editor.value = formattedLines.join('\n');
           scheduleUpdateUI();
         }
+
+
 
         // --- 레벨별 접기/펼치기 및 Alt+1~7 단축키 로직 ---
         function resetFold() {
@@ -726,7 +739,7 @@
             }
             const escapedBase = baseFileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             const escapedExt = fileExt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            const regex = new RegExp(`^${escapedBase}(\\d+)(?:${escapedExt}|\\.docx)$`, 'i');
+            const regex = new RegExp(`^${escapedBase}(\\d+)${escapedExt}$`, 'i');
             let maxNum = 0;
             for await (const entry of dirHandle.values()) {
               if (entry.kind === 'file') {
@@ -739,24 +752,15 @@
             }
             const nextNumStr = String(maxNum + 1).padStart(2, '0');
             const cleanCode = getCleanCode();
-
-            // 1. 원본 확장자 백업 저장
+            // 원본 확장자 백업 저장
             const backupFileName = `${baseFileName}${nextNumStr}${fileExt}`;
             const fileHandle = await dirHandle.getFileHandle(backupFileName, { create: true });
             const writable = await fileHandle.createWritable();
             await writable.write(cleanCode);
             await writable.close();
-
-            // 2. DOCX 백업 동시 저장
-            const backupDocxName = `${baseFileName}${nextNumStr}.docx`;
-            const docxBlob = buildPlainDocxBlob(cleanCode);
-            const docxHandle = await dirHandle.getFileHandle(backupDocxName, { create: true });
-            const docxWritable = await docxHandle.createWritable();
-            await docxWritable.write(docxBlob);
-            await docxWritable.close();
-
             updateFileNameBadge(` (백업: ${nextNumStr})`);
-            alert(`백업 저장 완료:\n- ${dirHandle.name}/${backupFileName}\n- ${dirHandle.name}/${backupDocxName}`);
+            alert(`백업 저장 완료:\n- ${dirHandle.name}/${backupFileName}`);
+
           } catch (err) {
             if (err.name !== 'AbortError') {
               alert('백업 저장 실패: ' + err.message);
@@ -769,32 +773,22 @@
             return;
           }
           const originalFullName = `${baseFileName}${fileExt}`;
-          const originalDocxName = `${baseFileName}.docx`;
           const ok = confirm(
-            `현재 코드를 [${dirHandle.name}/${originalFullName}] 및 [${originalDocxName}]에 최종 저장하고,\n` +
-            `폴더 내의 모든 백업 파일(${baseFileName}01${fileExt}, 01.docx...)을 삭제할까요?`
+          `현재 코드를 [${dirHandle.name}/${originalFullName}]에 최종 저장하고,\n` +
+          `폴더 내의 모든 백업 파일(${baseFileName}01${fileExt}, 02...)을 삭제할까요?`
           );
           if (!ok) return;
           try {
             const cleanCode = getCleanCode();
-
             // 1. 원래 파일 최종 저장
             const origHandle = await dirHandle.getFileHandle(originalFullName, { create: true });
             const writable = await origHandle.createWritable();
             await writable.write(cleanCode);
             await writable.close();
-
-            // 2. 원래 DOCX 파일 최종 저장
-            const docxBlob = buildPlainDocxBlob(cleanCode);
-            const origDocxHandle = await dirHandle.getFileHandle(originalDocxName, { create: true });
-            const docxWritable = await origDocxHandle.createWritable();
-            await docxWritable.write(docxBlob);
-            await docxWritable.close();
-
-            // 3. 원본 확장자 및 .docx 백업 파일 일괄 삭제
+            // 2. 원본 확장자 백업 파일 일괄 삭제
             const escapedBase = baseFileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             const escapedExt = fileExt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            const regex = new RegExp(`^${escapedBase}\\d+(?:${escapedExt}|\\.docx)$`, 'i');
+            const regex = new RegExp(`^${escapedBase}\\d+${escapedExt}$`, 'i');
             const deletedFiles = [];
             for await (const entry of dirHandle.values()) {
               if (entry.kind === 'file' && regex.test(entry.name)) {
@@ -804,125 +798,18 @@
             }
             updateFileNameBadge();
             alert(
-              `✅ [${originalFullName}] 및 [${originalDocxName}] 최종 저장 완료!\n` +
-              (deletedFiles.length > 0
-                ? `🗑️ 삭제된 백업 파일 (${deletedFiles.length}개): ${deletedFiles.join(', ')}`
-                : '삭제할 백업 파일이 없었습니다.')
+            `✅ [${originalFullName}] 최종 저장 완료!\n` +
+            (deletedFiles.length > 0
+            ? `🗑️ 삭제된 백업 파일 (${deletedFiles.length}개): ${deletedFiles.join(', ')}`
+            : '삭제할 백업 파일이 없었습니다.')
             );
+
           } catch (err) {
             alert('최종 확정 중 오류 발생: ' + err.message);
           }
         }
 
 
-        // --- 순수 텍스트 기반 .docx 생성 및 저장 (외부 라이브러리 없음) ---
-        function escapeXmlText(str) {
-          return str
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;')
-          .replace(/'/g, '&apos;')
-          .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
-        }
-
-        function buildPlainDocxBlob(plainText) {
-          const encoder = new TextEncoder();
-          const lines = plainText.replace(/\r\n/g, '\n').split('\n');
-          const paragraphsXml = lines.map(line => {
-            if (line === '') return '<w:p/>';
-            return `<w:p><w:r><w:t xml:space="preserve">${escapeXmlText(line)}</w:t></w:r></w:p>`;
-          }).join('');
-          const nsBase = 'http://' + 'schemas.' + 'openxmlformats.org';
-
-          const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-          <Types xmlns="${nsBase}/package/2006/content-types">
-            <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-            <Default Extension="xml" ContentType="application/xml"/>
-            <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
-          </Types>`;
-          const relsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-          <Relationships xmlns="${nsBase}/package/2006/relationships">
-            <Relationship Id="rId1" Type="${nsBase}/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
-          </Relationships>`;
-          const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-          <w:document xmlns:w="${nsBase}/wordprocessingml/2006/main">
-            <w:body>${paragraphsXml}</w:body>
-          </w:document>`;
-
-
-          const files = [
-          { name: '[Content_Types].xml', data: encoder.encode(contentTypesXml) },
-          { name: '_rels/.rels', data: encoder.encode(relsXml) },
-          { name: 'word/document.xml', data: encoder.encode(documentXml) }
-          ];
-
-          const crcTable = new Uint32Array(256);
-          for (let i = 0; i < 256; i++) {
-            let c = i;
-            for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
-            crcTable[i] = c;
-          }
-          function crc32(buf) {
-            let crc = 0xFFFFFFFF;
-            for (let i = 0; i < buf.length; i++) crc = crcTable[(crc ^ buf[i]) & 0xFF] ^ (crc >>> 8);
-            return (crc ^ 0xFFFFFFFF) >>> 0;
-          }
-
-          const localParts = [];
-          const centralParts = [];
-          let offset = 0;
-
-          for (const file of files) {
-            const nameBytes = encoder.encode(file.name);
-            const dataBytes = file.data;
-            const crc = crc32(dataBytes);
-            const size = dataBytes.length;
-
-            const localHeader = new Uint8Array(30 + nameBytes.length);
-            const lv = new DataView(localHeader.buffer);
-            lv.setUint32(0, 0x04034b50, true);
-            lv.setUint16(4, 20, true);
-            lv.setUint16(8, 0, true);
-            lv.setUint32(14, crc, true);
-            lv.setUint32(18, size, true);
-            lv.setUint32(22, size, true);
-            lv.setUint16(26, nameBytes.length, true);
-            localHeader.set(nameBytes, 30);
-
-            localParts.push(localHeader, dataBytes);
-
-            const centralHeader = new Uint8Array(46 + nameBytes.length);
-            const cv = new DataView(centralHeader.buffer);
-            cv.setUint32(0, 0x02014b50, true);
-            cv.setUint16(4, 20, true);
-            cv.setUint16(6, 20, true);
-            cv.setUint16(10, 0, true);
-            cv.setUint32(16, crc, true);
-            cv.setUint32(20, size, true);
-            cv.setUint32(24, size, true);
-            cv.setUint16(28, nameBytes.length, true);
-            cv.setUint32(42, offset, true);
-            centralHeader.set(nameBytes, 46);
-
-            centralParts.push(centralHeader);
-            offset += localHeader.length + size;
-          }
-
-          const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0);
-          const eocd = new Uint8Array(22);
-          const ev = new DataView(eocd.buffer);
-          ev.setUint32(0, 0x06054b50, true);
-          ev.setUint16(8, files.length, true);
-          ev.setUint16(10, files.length, true);
-          ev.setUint32(12, centralSize, true);
-          ev.setUint32(16, offset, true);
-
-          
-                    return new Blob([...localParts, ...centralParts, eocd], {
-            type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-          });
-        }
         // --- 자체 검색창 기능 (Alt+F) ---
 
         const findBox = document.getElementById('findBox');
