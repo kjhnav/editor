@@ -26,7 +26,6 @@
         font-size: 12px; color: #cccccc; margin-left: auto;
       }
       .toggle-header-btn:hover { background: #4a4a4a; color: #ffffff; }
-
       button {
         background: #4caf50; color: white; border: none; padding: 8px 16px;
         font-weight: bold; border-radius: 4px; cursor: pointer; font-size: 14px;
@@ -35,7 +34,6 @@
       button:hover { background: #45a049; }
       button.secondary { background: #007acc; }
       button.secondary:hover { background: #0062a3; }
-
       /* 파일 관리 버튼 및 파일명 표시 스타일 추가 */
       .file-controls {
         display: flex; align-items: center; gap: 6px;
@@ -63,7 +61,6 @@
         padding: 0 10px; font-size: 13px; color: #4fc1ff; font-weight: bold;
         min-width: 56px; text-align: center; user-select: none;
       }
-
       .editor-container {
         display: flex; flex: 1; overflow: hidden; position: relative;
       }
@@ -103,7 +100,6 @@
         color: transparent;
         -webkit-text-fill-color: transparent;
       }
-
       .fold-badge {
         background-color: #264f78;
         outline: 1px solid #4fc1ff;
@@ -155,15 +151,14 @@
       }
       .find-box button:hover { background: #4a4a4a; color: #ffffff; }
     </style>
-
   </head>
   <body>
     <header>
       <div style="display: flex; align-items: center; gap: 12px; width: 100%;">
-                <div>
+        <div>
           <strong>코드 에디터</strong>
           <span style="font-size:12px; color:#aaa;">
-            (Alt+O 열기 / Alt+S 백업(+DOCX) / Alt+W 최종확정(+DOCX) / Alt+F 찾기 / Alt+R 실행 | Alt+1~7 레벨, Alt+[/] 단계조절, Alt+0 전체)
+            (Alt+O 열기 / Alt+S 백업 / Alt+W 최종확정 / Alt+F 찾기 / Alt+R 실행 | Alt+1~7 레벨, Alt+[/] 단계조절, Alt+0 전체)
           </span>
         </div>
         <button class="toggle-header-btn" id="toggleMenuBtn" onclick="toggleHeaderMenu()" title="메뉴 버튼 숨기기/보이기 (단축키: Alt+H)">▲ 숨기기</button>
@@ -172,10 +167,9 @@
         <div class="file-controls">
           <button class="secondary" onclick="openFileFromFolder()" title="작업 폴더를 선택하고 파일 불러오기 (단축키: Alt+O)">📂 열기</button>
           <span class="file-name-badge" id="currentFileName" title="현재 작업 중인 파일">새 파일</span>
-          <button class="warn" onclick="saveIncrementalBackup()" title="원래이름01, 02... 형태로 원본 및 DOCX 동시 백업 저장 (단축키: Alt+S)">💾 백업저장</button>
-          <button class="danger" onclick="finalizeAndCleanBackups()" title="원래 파일 및 DOCX 최종 덮어쓰고 모든 백업 파일 삭제 (단축키: Alt+W)">✅ 최종확정</button>
+          <button class="warn" onclick="saveIncrementalBackup()" title="원래이름01, 02... 형태로 원본 및 .docx 백업 저장 (단축키: Alt+S)">💾 백업저장</button>
+          <button class="danger" onclick="finalizeAndCleanBackups()" title="원래 파일 및 .docx에 최종 덮어쓰고 모든 백업 파일 삭제 (단축키: Alt+W)">✅ 최종확정</button>
         </div>
-
         <button class="secondary" onclick="formatCode()" title="HTML/CSS/JS 코드 전체 들여쓰기 정렬">줄맞춤</button>
         <div class="level-control" title="계층(깊이)별 접기/펼치기 (단축키: Alt+1~7)">
           <button onclick="changeFoldLevel(-1)" title="한 단계 더 접기 (단축키: Alt+[)">－</button>
@@ -224,9 +218,7 @@
         const foldedBlocks = new Map();
         let foldCounter = 1;
         let currentViewLevel = Infinity;
-
         // 문법 색상 강조 처리 함수 (글자 너비와 줄바꿈 위치를 100% 원본과 동일하게 유지)
-        // 1. 정규표현식을 함수 밖(전역)에 한 번만 선언하여 재사용
         const RE_LEADING = /^(\s*)(.*)$/;
         const RE_BADGE = /(⟦↕.*?⟧)/g;
         const RE_HTML_COM = /^\s*&lt;!--.*--&gt;\s*$/;
@@ -234,7 +226,6 @@
         const RE_STR = /(".*?"|'.*?')/g;
         const RE_ATTR = /\s([a-zA-Z0-9\-:]+)=/g;
         const RE_TAG = /(&lt;\/?)([a-zA-Z0-9\-]+)/g;
-
         function highlightSyntax(rawLine, lineIdx = -1) {
           const leadingMatch = rawLine.match(RE_LEADING);
           const leadingSpaces = leadingMatch[1];
@@ -268,9 +259,7 @@
           escaped = escaped.replace(/___BADGE_(\d+)___/g, function(_, idx) {
             return badges[idx];
           });
-
           let fullHtml = indentHtml + escaped;
-
           if (typeof findBox !== 'undefined' && findBox.classList.contains('open') && findInput.value) {
             const q = findInput.value;
             const escQ = q.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -278,7 +267,6 @@
             const activeMatch = findMatches[currentMatchIdx];
             const isTargetLine = activeMatch && activeMatch.line === lineIdx;
             let colCounter = 0;
-
             fullHtml = fullHtml.replace(/(<[^>]+>)|([^<]+)/g, function(m, tag, text) {
               if (tag) return tag;
               return text.replace(new RegExp(safeQ, 'gi'), function(matchedText) {
@@ -330,7 +318,6 @@
           backdrop.innerHTML = backdropLines.join('\n') + '\n';
           syncScroll();
         }
-
         function toggleFold(lineIndex) {
           const lines = editor.value.split('\n');
           const targetLine = lines[lineIndex];
@@ -371,7 +358,6 @@
           const textBefore = this.value.substring(0, cursorPos);
           const currentLineIndex = textBefore.split('\n').length - 1;
           const lines = this.value.split('\n');
-
           if (lines[currentLineIndex] && lines[currentLineIndex].includes('⟦↕')) {
             const badgeStart = lines[currentLineIndex].indexOf('⟦↕');
             const badgeEnd = lines[currentLineIndex].indexOf('⟧') + 1;
@@ -402,33 +388,16 @@
           scheduleUpdateUI();
         }
         editor.addEventListener('keydown', function(e) {
-  const start = this.selectionStart;
-  const end = this.selectionEnd;
-  const textBefore = this.value.substring(0, start);
-  const textAfter = this.value.substring(end);
-
-  // 접힌 배지가 포함된 줄에서는 편집 차단 (데이터 손실 방지)
-  const isNavKey = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown'].includes(e.key);
-  if (!isNavKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
-    const selectedChunk = this.value.substring(start, end);
-    const currentLineIdx = textBefore.split('\n').length - 1;
-    const currentLineText = this.value.split('\n')[currentLineIdx] || '';
-    if (selectedChunk.includes('⟦↕') || currentLineText.includes('⟦↕')) {
-      e.preventDefault();
-      return;
-    }
-  }
-
-
-          // 1. Tab 키: 공백 2칸 들여쓰기
+          const start = this.selectionStart;
+          const end = this.selectionEnd;
+          const textBefore = this.value.substring(0, start);
+          const textAfter = this.value.substring(end);
           if (e.key === 'Tab') {
             e.preventDefault();
             this.value = textBefore + '  ' + textAfter;
             this.selectionStart = this.selectionEnd = start + 2;
             scheduleUpdateUI();
-          }
-          // 2. Enter 키: 자동 계산 없이 현재 줄의 앞 공백만 유지
-          else if (e.key === 'Enter') {
+          } else if (e.key === 'Enter') {
             e.preventDefault();
             const lineStart = textBefore.lastIndexOf('\n') + 1;
             const currentLineBeforeCursor = textBefore.substring(lineStart);
@@ -440,7 +409,6 @@
             scheduleUpdateUI();
           }
         });
-
         function syncScroll() {
           gutter.scrollTop = editor.scrollTop;
           backdrop.scrollTop = editor.scrollTop;
@@ -451,20 +419,13 @@
           if (isRenderScheduled) return;
           isRenderScheduled = true;
           requestAnimationFrame(() => {
-            updateUI(); // <-- 실제 화면을 그리는 updateUI()로 변경
+            updateUI();
             isRenderScheduled = false;
           });
         }
-
-
-        // 타이핑 및 스크롤 시 프레임 단위로 화면 갱신 예약 실행
-editor.addEventListener('input', scheduleUpdateUI);
-editor.addEventListener('scroll', () => {
-  syncScroll();
-  scheduleUpdateUI();
-});
-document.addEventListener('selectionchange', syncScroll);
-
+        editor.addEventListener('input', scheduleUpdateUI);
+        editor.addEventListener('scroll', syncScroll);
+        document.addEventListener('selectionchange', syncScroll);
         function openPreview() {
           let codeToRun = editor.value;
           let restored = true;
@@ -491,41 +452,38 @@ document.addEventListener('selectionchange', syncScroll);
             alert('주소창 오른쪽의 [팝업 차단] 아이콘을 눌러 허용해주세요!');
           }
         }
-
-
         function formatCode() {
-  unfoldAll();
-  const rawLines = editor.value.split('\n');
-  let indentLevel = 0;
-  const formattedLines = [];
-  for (let i = 0; i < rawLines.length; i++) {
-    const line = rawLines[i].trim();
-    if (!line) {
-      continue; // 빈 줄은 추가하지 않고 건너뜀
-    }
-    if (line.startsWith('</') || line.startsWith('}')) {
-      indentLevel = Math.max(0, indentLevel - 1);
-    }
-    formattedLines.push('  '.repeat(indentLevel) + line);
-    const isOpeningTag = line.startsWith('<') && !line.startsWith('</') && !line.startsWith('<!') && !line.endsWith('/>') && !line.includes('</');
-    const isSelfClosing = /^<(br|hr|img|input|meta|link)\b/i.test(line);
-    if ((isOpeningTag && !isSelfClosing) || line.endsWith('{')) {
-      indentLevel++;
-    }
-  }
-  editor.value = formattedLines.join('\n');
-  scheduleUpdateUI();
-}
-
-         
-
+          unfoldAll();
+          const rawLines = editor.value.split('\n');
+          let indentLevel = 0;
+          const formattedLines = [];
+          for (let i = 0; i < rawLines.length; i++) {
+            const line = rawLines[i].trim();
+            if (!line) continue;
+            if (line.startsWith('</') || line.startsWith('}')) {
+              indentLevel = Math.max(0, indentLevel - 1);
+            }
+            formattedLines.push('  '.repeat(indentLevel) + line);
+            const isOpeningTag =
+            line.startsWith('<') &&
+            !line.startsWith('</') &&
+            !line.startsWith('<!') &&
+            !line.endsWith('/>') &&
+            !line.includes('</');
+            const isSelfClosing = /^<(br|hr|img|input|meta|link)\b/i.test(line);
+            if ((isOpeningTag && !isSelfClosing) || line.endsWith('{')) {
+              indentLevel++;
+            }
+          }
+          editor.value = formattedLines.join('\n');
+          scheduleUpdateUI();
+        }
         // --- 레벨별 접기/펼치기 및 Alt+1~7 단축키 로직 ---
         function resetFold() {
           unfoldAll();
           currentViewLevel = Infinity;
           document.getElementById('levelDisplay').textContent = '전체';
         }
-
         function getMaxFoldLevel() {
           const lines = editor.value.split('\n');
           let maxLvl = 1;
@@ -543,7 +501,6 @@ document.addEventListener('selectionchange', syncScroll);
           }
           return maxLvl;
         }
-
         function applyFoldByLevel(targetLevel) {
           const display = document.getElementById('levelDisplay');
           if (targetLevel === Infinity) {
@@ -551,10 +508,8 @@ document.addEventListener('selectionchange', syncScroll);
             display.textContent = '전체';
             return;
           }
-
           currentViewLevel = targetLevel;
           display.textContent = 'Lv.' + currentViewLevel;
-
           const lines = editor.value.split('\n');
           for (let i = lines.length - 1; i >= 0; i--) {
             const rawLine = lines[i];
@@ -572,7 +527,6 @@ document.addEventListener('selectionchange', syncScroll);
             }
           }
         }
-
         function setFoldLevel(targetLevel) {
           unfoldAll();
           applyFoldByLevel(targetLevel === 0 ? Infinity : targetLevel);
@@ -580,31 +534,24 @@ document.addEventListener('selectionchange', syncScroll);
         function changeFoldLevel(delta) {
           unfoldAll();
           const maxLevel = getMaxFoldLevel();
-
           let nextLevel;
           if (currentViewLevel === Infinity) {
             nextLevel = delta < 0 ? maxLevel : Infinity;
           } else {
             nextLevel = currentViewLevel + delta;
           }
-
           if (nextLevel < 1) nextLevel = 1;
           if (nextLevel > maxLevel) nextLevel = Infinity;
-
-
           applyFoldByLevel(nextLevel);
         }
-
         function toggleHeaderMenu() {
           const btnGroup = document.getElementById('headerBtnGroup');
           const toggleBtn = document.getElementById('toggleMenuBtn');
           const isHidden = btnGroup.classList.toggle('hidden');
           toggleBtn.textContent = isHidden ? '▼ 펼치기' : '▲ 숨기기';
         }
-
         window.addEventListener('keydown', function(e) {
           if (e.altKey && !e.ctrlKey && !e.metaKey && !e.shiftKey) {
-            // 1. 레벨 접기/펼치기 (Alt + 1~7, Alt + 0, Alt + [ / ])
             if (e.key >= '1' && e.key <= '7') {
               e.preventDefault();
               setFoldLevel(parseInt(e.key, 10));
@@ -617,9 +564,7 @@ document.addEventListener('selectionchange', syncScroll);
             } else if (e.code === 'BracketRight') {
               e.preventDefault();
               changeFoldLevel(1);
-            }
-            // 2. 파일 및 에디터 기능 (한글 입력 모드에서도 작동하도록 e.code 사용)
-            else if (e.code === 'KeyO') {
+            } else if (e.code === 'KeyO') {
               e.preventDefault();
               openFileFromFolder();
             } else if (e.code === 'KeyS') {
@@ -629,7 +574,6 @@ document.addEventListener('selectionchange', syncScroll);
               e.preventDefault();
               finalizeAndCleanBackups();
             } else if (e.code === 'KeyF') {
-
               e.preventDefault();
               openFindBox();
             } else if (e.code === 'KeyR') {
@@ -641,13 +585,152 @@ document.addEventListener('selectionchange', syncScroll);
             }
           }
         });
-
-
-        // --- 증분 백업 저장(01, 02...) 및 최종 확정(백업 일괄 삭제) 로직 추가 ---
+        // --- 외부 라이브러리 없는 순수 JS 텍스트 기반 DOCX 생성기 ---
+        const CRC32_TABLE = (() => {
+          const table = new Uint32Array(256);
+          for (let i = 0; i < 256; i++) {
+            let c = i;
+            for (let k = 0; k < 8; k++) {
+              c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
+            }
+            table[i] = c >>> 0;
+          }
+          return table;
+        })();
+        function crc32(bytes) {
+          let crc = 0xFFFFFFFF;
+          for (let i = 0; i < bytes.length; i++) {
+            crc = CRC32_TABLE[(crc ^ bytes[i]) & 0xFF] ^ (crc >>> 8);
+          }
+          return (crc ^ 0xFFFFFFFF) >>> 0;
+        }
+        function escapeXmlText(str) {
+          return str
+          .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '')
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;');
+        }
+        function createPlainTextDocxBytes(text) {
+          const encoder = new TextEncoder();
+          const lines = text.replace(/\r\n/g, '\n').split('\n');
+          const paragraphsXml = lines.map(line => {
+            const safeLine = escapeXmlText(line);
+            return '<w:p><w:r><w:t xml:space="preserve">' + safeLine + '</w:t></w:r></w:p>';
+          }).join('');
+          const baseUri = 'http://schemas.' + 'openxmlformats.org';
+          const nsPkg = baseUri + '/package/2006';
+          const nsOff = baseUri + '/officeDocument/2006';
+          const nsWord = baseUri + '/wordprocessingml/2006/main';
+          const contentTypesXml =
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Types xmlns="' + nsPkg + '/content-types">' +
+          '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+          '<Default Extension="xml" ContentType="application/xml"/>' +
+          '<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>' +
+          '</Types>';
+          const relsXml =
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="' + nsPkg + '/relationships">' +
+          '<Relationship Id="rId1" Type="' + nsOff + '/relationships/officeDocument" Target="word/document.xml"/>' +
+          '</Relationships>';
+          const docRelsXml =
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<Relationships xmlns="' + nsPkg + '/relationships"></Relationships>';
+          const documentXml =
+          '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+          '<w:document xmlns:w="' + nsWord + '">' +
+          '<w:body>' +
+          paragraphsXml +
+          '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/></w:sectPr>' +
+          '</w:body>' +
+          '</w:document>';
+          const files = [
+          { name: '[Content_Types].xml', data: encoder.encode(contentTypesXml) },
+          { name: '_rels/.rels', data: encoder.encode(relsXml) },
+          { name: 'word/_rels/document.xml.rels', data: encoder.encode(docRelsXml) },
+          { name: 'word/document.xml', data: encoder.encode(documentXml) }
+          ];
+          let offset = 0;
+          const localChunks = [];
+          const centralChunks = [];
+          for (const file of files) {
+            const nameBytes = encoder.encode(file.name);
+            const dataBytes = file.data;
+            const crc = crc32(dataBytes);
+            const size = dataBytes.length;
+            const localHeader = new Uint8Array(30 + nameBytes.length);
+            const lv = new DataView(localHeader.buffer);
+            lv.setUint32(0, 0x04034b50, true);
+            lv.setUint16(4, 20, true);
+            lv.setUint16(6, 0x0800, true);
+            lv.setUint16(8, 0, true);
+            lv.setUint16(10, 0, true);
+            lv.setUint16(12, 0x0021, true);
+            lv.setUint32(14, crc, true);
+            lv.setUint32(18, size, true);
+            lv.setUint32(22, size, true);
+            lv.setUint16(26, nameBytes.length, true);
+            lv.setUint16(28, 0, true);
+            localHeader.set(nameBytes, 30);
+            localChunks.push(localHeader, dataBytes);
+            const centralHeader = new Uint8Array(46 + nameBytes.length);
+            const cv = new DataView(centralHeader.buffer);
+            cv.setUint32(0, 0x02014b50, true);
+            cv.setUint16(4, 20, true);
+            cv.setUint16(6, 20, true);
+            cv.setUint16(8, 0x0800, true);
+            cv.setUint16(10, 0, true);
+            cv.setUint16(12, 0, true);
+            cv.setUint16(14, 0x0021, true);
+            cv.setUint32(16, crc, true);
+            cv.setUint32(20, size, true);
+            cv.setUint32(24, size, true);
+            cv.setUint16(28, nameBytes.length, true);
+            cv.setUint16(30, 0, true);
+            cv.setUint16(32, 0, true);
+            cv.setUint16(34, 0, true);
+            cv.setUint16(36, 0, true);
+            cv.setUint32(38, 0, true);
+            cv.setUint32(42, offset, true);
+            centralHeader.set(nameBytes, 46);
+            centralChunks.push(centralHeader);
+            offset += localHeader.length + dataBytes.length;
+          }
+          const centralDirOffset = offset;
+          let centralDirSize = 0;
+          for (const c of centralChunks) centralDirSize += c.length;
+          const eocd = new Uint8Array(22);
+          const ev = new DataView(eocd.buffer);
+          ev.setUint32(0, 0x06054b50, true);
+          ev.setUint16(4, 0, true);
+          ev.setUint16(6, 0, true);
+          ev.setUint16(8, files.length, true);
+          ev.setUint16(10, files.length, true);
+          ev.setUint32(12, centralDirSize, true);
+          ev.setUint32(16, centralDirOffset, true);
+          ev.setUint16(20, 0, true);
+          const totalLength = centralDirOffset + centralDirSize + eocd.length;
+          const zipBytes = new Uint8Array(totalLength);
+          let pos = 0;
+          for (const chunk of localChunks) {
+            zipBytes.set(chunk, pos);
+            pos += chunk.length;
+          }
+          for (const chunk of centralChunks) {
+            zipBytes.set(chunk, pos);
+            pos += chunk.length;
+          }
+          zipBytes.set(eocd, pos);
+          return zipBytes;
+        }
+        // --- 증분 백업 저장(01, 02...) 및 최종 확정(백업 일괄 삭제) 로직 ---
         let dirHandle = null;
         let baseFileName = '';
         let fileExt = '.html';
-
+        function escapeRegExp(str) {
+          return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        }
         function getCleanCode() {
           let code = editor.value;
           let restored = true;
@@ -667,7 +750,6 @@ document.addEventListener('selectionchange', syncScroll);
           }
           return code;
         }
-
         async function openFileFromFolder() {
           try {
             if (!window.showDirectoryPicker) {
@@ -675,7 +757,6 @@ document.addEventListener('selectionchange', syncScroll);
               return;
             }
             dirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
-
             const htmlFiles = [];
             for await (const entry of dirHandle.values()) {
               const allowedExts = ['.html', '.htm', '.css', '.js', '.py', '.r', '.json', '.xml', '.md', '.txt', '.sql', '.java', '.c', '.cpp'];
@@ -683,35 +764,28 @@ document.addEventListener('selectionchange', syncScroll);
                 htmlFiles.push(entry.name);
               }
             }
-
             if (htmlFiles.length === 0) {
-  const newName = prompt('폴더에 편집 가능한 파일이 없습니다. 새로 만들 파일 이름을 입력하세요 (예: index.html):', 'index.html');
-  if (!newName) return;
-  setTargetFileName(newName.includes('.') ? newName : newName + '.html');
-  return;
-}
-
-
+              const newName = prompt('폴더에 HTML 파일이 없습니다. 새로 만들 파일 이름을 입력하세요 (예: index.html):', 'index.html');
+              if (!newName) return;
+              setTargetFileName(newName.endsWith('.html') ? newName : newName + '.html');
+              return;
+            }
             htmlFiles.sort();
             const fileListText = htmlFiles.map((name, idx) => `${idx + 1}. ${name}`).join('\n');
             const choice = prompt(`불러올 파일 번호 또는 파일명을 입력하세요:\n\n${fileListText}`, '1');
             if (!choice) return;
-
             let selectedName = choice.trim();
             const num = parseInt(selectedName, 10);
             if (!isNaN(num) && num >= 1 && num <= htmlFiles.length) {
               selectedName = htmlFiles[num - 1];
             }
-
             const fileHandle = await dirHandle.getFileHandle(selectedName);
             const file = await fileHandle.getFile();
             const content = await file.text();
-
             foldedBlocks.clear();
             foldCounter = 1;
             editor.value = content;
             scheduleUpdateUI();
-
             setTargetFileName(selectedName);
           } catch (err) {
             if (err.name !== 'AbortError') {
@@ -719,7 +793,6 @@ document.addEventListener('selectionchange', syncScroll);
             }
           }
         }
-
         function updateFileNameBadge(suffix = '') {
           const folderPrefix = dirHandle ? `${dirHandle.name}/` : '';
           const displayText = `${folderPrefix}${baseFileName}${fileExt}${suffix}`;
@@ -744,8 +817,8 @@ document.addEventListener('selectionchange', syncScroll);
               if (!inputName) return;
               setTargetFileName(inputName);
             }
-            const escapedBase = baseFileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-            const escapedExt = fileExt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+            const escapedBase = escapeRegExp(baseFileName);
+            const escapedExt = escapeRegExp(fileExt);
             const regex = new RegExp(`^${escapedBase}(\\d+)(?:${escapedExt}|\\.docx)$`, 'i');
             let maxNum = 0;
             for await (const entry of dirHandle.values()) {
@@ -759,24 +832,25 @@ document.addEventListener('selectionchange', syncScroll);
             }
             const nextNumStr = String(maxNum + 1).padStart(2, '0');
             const cleanCode = getCleanCode();
-
+            const docxBytes = createPlainTextDocxBytes(cleanCode);
             // 1. 원본 확장자 백업 저장
             const backupFileName = `${baseFileName}${nextNumStr}${fileExt}`;
             const fileHandle = await dirHandle.getFileHandle(backupFileName, { create: true });
             const writable = await fileHandle.createWritable();
             await writable.write(cleanCode);
             await writable.close();
-
-            // 2. DOCX 백업 동시 저장
+            // 2. 동일한 이름의 .docx 백업 저장
             const backupDocxName = `${baseFileName}${nextNumStr}.docx`;
-            const docxBlob = buildPlainDocxBlob(cleanCode);
             const docxHandle = await dirHandle.getFileHandle(backupDocxName, { create: true });
             const docxWritable = await docxHandle.createWritable();
-            await docxWritable.write(docxBlob);
+            await docxWritable.write(docxBytes);
             await docxWritable.close();
-
             updateFileNameBadge(` (백업: ${nextNumStr})`);
-            alert(`백업 저장 완료:\n- ${dirHandle.name}/${backupFileName}\n- ${dirHandle.name}/${backupDocxName}`);
+            alert(
+            `백업 저장 완료:\n` +
+            `- ${dirHandle.name}/${backupFileName}\n` +
+            `- ${dirHandle.name}/${backupDocxName}`
+            );
           } catch (err) {
             if (err.name !== 'AbortError') {
               alert('백업 저장 실패: ' + err.message);
@@ -791,31 +865,28 @@ document.addEventListener('selectionchange', syncScroll);
           const originalFullName = `${baseFileName}${fileExt}`;
           const originalDocxName = `${baseFileName}.docx`;
           const ok = confirm(
-            `현재 코드를 [${dirHandle.name}/${originalFullName}] 및 [${originalDocxName}]에 최종 저장하고,\n` +
-            `폴더 내의 모든 백업 파일(${baseFileName}01${fileExt}, 01.docx...)을 삭제할까요?`
+          `현재 코드를 [${dirHandle.name}/${originalFullName}] 및 [${originalDocxName}]에 최종 저장하고,\n` +
+          `폴더 내의 모든 백업 파일(${baseFileName}01${fileExt}, .docx 등)을 삭제할까요?`
           );
           if (!ok) return;
           try {
             const cleanCode = getCleanCode();
-
+            const docxBytes = createPlainTextDocxBytes(cleanCode);
             // 1. 원래 파일 최종 저장
             const origHandle = await dirHandle.getFileHandle(originalFullName, { create: true });
             const writable = await origHandle.createWritable();
             await writable.write(cleanCode);
             await writable.close();
-
-            // 2. 원래 DOCX 파일 최종 저장
-            const docxBlob = buildPlainDocxBlob(cleanCode);
+            // 2. 원래 이름의 .docx 파일 최종 저장
             const origDocxHandle = await dirHandle.getFileHandle(originalDocxName, { create: true });
             const docxWritable = await origDocxHandle.createWritable();
-            await docxWritable.write(docxBlob);
+            await docxWritable.write(docxBytes);
             await docxWritable.close();
-
             // 3. 원본 확장자 및 .docx 백업 파일 일괄 삭제
             const escapedBase = baseFileName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             const escapedExt = fileExt.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
             const regex = new RegExp(`^${escapedBase}\\d+(?:${escapedExt}|\\.docx)$`, 'i');
-            const deletedFiles = [];
+            const deletedFiles = new Array();
             for await (const entry of dirHandle.values()) {
               if (entry.kind === 'file' && regex.test(entry.name)) {
                 await dirHandle.removeEntry(entry.name);
@@ -824,133 +895,21 @@ document.addEventListener('selectionchange', syncScroll);
             }
             updateFileNameBadge();
             alert(
-              `✅ [${originalFullName}] 및 [${originalDocxName}] 최종 저장 완료!\n` +
-              (deletedFiles.length > 0
-                ? `🗑️ 삭제된 백업 파일 (${deletedFiles.length}개): ${deletedFiles.join(', ')}`
-                : '삭제할 백업 파일이 없었습니다.')
+            `✅ [${originalFullName}] 및 [${originalDocxName}] 최종 저장 완료!\n` +
+            (deletedFiles.length > 0
+            ? `🗑️ 삭제된 백업 파일 (${deletedFiles.length}개): ${deletedFiles.join(', ')}`
+            : '삭제할 백업 파일이 없었습니다.')
             );
           } catch (err) {
             alert('최종 확정 중 오류 발생: ' + err.message);
           }
         }
-
-
-        // --- 순수 텍스트 기반 .docx 생성 및 저장 (외부 라이브러리 없음) ---
-        function escapeXmlText(str) {
-          return str
-          .replace(/&/g, '&amp;')
-          .replace(/</g, '&lt;')
-          .replace(/>/g, '&gt;')
-          .replace(/"/g, '&quot;')
-          .replace(/'/g, '&apos;')
-          .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, '');
-        }
-
-        function buildPlainDocxBlob(plainText) {
-          const encoder = new TextEncoder();
-          const lines = plainText.replace(/\r\n/g, '\n').split('\n');
-          const paragraphsXml = lines.map(line => {
-            if (line === '') return '<w:p/>';
-            return `<w:p><w:r><w:t xml:space="preserve">${escapeXmlText(line)}</w:t></w:r></w:p>`;
-          }).join('');
-          const nsBase = 'http://' + 'schemas.' + 'openxmlformats.org';
-
-          const contentTypesXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-          <Types xmlns="${nsBase}/package/2006/content-types">
-            <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
-            <Default Extension="xml" ContentType="application/xml"/>
-            <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
-          </Types>`;
-          const relsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-          <Relationships xmlns="${nsBase}/package/2006/relationships">
-            <Relationship Id="rId1" Type="${nsBase}/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/>
-          </Relationships>`;
-          const documentXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-          <w:document xmlns:w="${nsBase}/wordprocessingml/2006/main">
-            <w:body>${paragraphsXml}</w:body>
-          </w:document>`;
-
-
-          const files = [
-          { name: '[Content_Types].xml', data: encoder.encode(contentTypesXml) },
-          { name: '_rels/.rels', data: encoder.encode(relsXml) },
-          { name: 'word/document.xml', data: encoder.encode(documentXml) }
-          ];
-
-          const crcTable = new Uint32Array(256);
-          for (let i = 0; i < 256; i++) {
-            let c = i;
-            for (let k = 0; k < 8; k++) c = (c & 1) ? (0xEDB88320 ^ (c >>> 1)) : (c >>> 1);
-            crcTable[i] = c;
-          }
-          function crc32(buf) {
-            let crc = 0xFFFFFFFF;
-            for (let i = 0; i < buf.length; i++) crc = crcTable[(crc ^ buf[i]) & 0xFF] ^ (crc >>> 8);
-            return (crc ^ 0xFFFFFFFF) >>> 0;
-          }
-
-          const localParts = [];
-          const centralParts = [];
-          let offset = 0;
-
-          for (const file of files) {
-            const nameBytes = encoder.encode(file.name);
-            const dataBytes = file.data;
-            const crc = crc32(dataBytes);
-            const size = dataBytes.length;
-
-            const localHeader = new Uint8Array(30 + nameBytes.length);
-            const lv = new DataView(localHeader.buffer);
-            lv.setUint32(0, 0x04034b50, true);
-            lv.setUint16(4, 20, true);
-            lv.setUint16(8, 0, true);
-            lv.setUint32(14, crc, true);
-            lv.setUint32(18, size, true);
-            lv.setUint32(22, size, true);
-            lv.setUint16(26, nameBytes.length, true);
-            localHeader.set(nameBytes, 30);
-
-            localParts.push(localHeader, dataBytes);
-
-            const centralHeader = new Uint8Array(46 + nameBytes.length);
-            const cv = new DataView(centralHeader.buffer);
-            cv.setUint32(0, 0x02014b50, true);
-            cv.setUint16(4, 20, true);
-            cv.setUint16(6, 20, true);
-            cv.setUint16(10, 0, true);
-            cv.setUint32(16, crc, true);
-            cv.setUint32(20, size, true);
-            cv.setUint32(24, size, true);
-            cv.setUint16(28, nameBytes.length, true);
-            cv.setUint32(42, offset, true);
-            centralHeader.set(nameBytes, 46);
-
-            centralParts.push(centralHeader);
-            offset += localHeader.length + size;
-          }
-
-          const centralSize = centralParts.reduce((sum, part) => sum + part.length, 0);
-          const eocd = new Uint8Array(22);
-          const ev = new DataView(eocd.buffer);
-          ev.setUint32(0, 0x06054b50, true);
-          ev.setUint16(8, files.length, true);
-          ev.setUint16(10, files.length, true);
-          ev.setUint32(12, centralSize, true);
-          ev.setUint32(16, offset, true);
-
-          
-                    return new Blob([...localParts, ...centralParts, eocd], {
-            type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
-          });
-        }
         // --- 자체 검색창 기능 (Alt+F) ---
-
         const findBox = document.getElementById('findBox');
         const findInput = document.getElementById('findInput');
         const findCount = document.getElementById('findCount');
-        let findMatches = [];
+        let findMatches = new Array();
         let currentMatchIdx = -1;
-
         function openFindBox() {
           findBox.classList.add('open');
           const selectedText = editor.value.substring(editor.selectionStart, editor.selectionEnd);
@@ -961,7 +920,6 @@ document.addEventListener('selectionchange', syncScroll);
           findInput.select();
           performSearch(false);
         }
-
         function closeFindBox() {
           findBox.classList.remove('open');
           updateUI();
@@ -973,7 +931,7 @@ document.addEventListener('selectionchange', syncScroll);
         }
         function performSearch(moveSelection = true) {
           const query = findInput.value;
-          findMatches = [];
+          findMatches = new Array();
           currentMatchIdx = -1;
           if (!query) {
             findCount.textContent = '0/0';
@@ -983,7 +941,6 @@ document.addEventListener('selectionchange', syncScroll);
           const lines = editor.value.split('\n');
           const target = query.toLowerCase();
           let charOffset = 0;
-
           for (let lineIdx = 0; lineIdx < lines.length; lineIdx++) {
             const lowerLine = lines[lineIdx].toLowerCase();
             let col = lowerLine.indexOf(target);
@@ -998,7 +955,6 @@ document.addEventListener('selectionchange', syncScroll);
             }
             charOffset += lines[lineIdx].length + 1;
           }
-
           if (findMatches.length === 0) {
             findCount.textContent = '0/0';
             updateUI();
@@ -1031,8 +987,6 @@ document.addEventListener('selectionchange', syncScroll);
           updateUI();
           syncScroll();
         }
-
-
         findInput.addEventListener('input', () => performSearch(true));
         findInput.addEventListener('keydown', function(e) {
           if (e.key === 'Enter') {
@@ -1043,10 +997,7 @@ document.addEventListener('selectionchange', syncScroll);
             closeFindBox();
           }
         });
-
         scheduleUpdateUI();
       </script>
-
-
     </body>
   </html>
